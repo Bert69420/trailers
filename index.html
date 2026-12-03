@@ -106,7 +106,8 @@
   }
 
   /* Filter sheet: moods and "Mijn diensten" */
-  .fsheet { z-index: 38; padding-bottom: 40px; }
+  .fsheet { z-index: 38; padding-bottom: 40px; max-height: 88%; overflow-y: auto; scrollbar-width: none; }
+  .fsheet::-webkit-scrollbar { display: none; }
   .fsheet h4 { font-size: 13px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; margin: 14px 4px 8px; }
   .fsheet h4:first-of-type { margin-top: 0; }
   .moodgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -117,6 +118,12 @@
   .mood small { display: block; font-weight: 500; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
   .mood.on { background: var(--accent); }
   .mood.on small { color: rgba(255, 255, 255, 0.85); }
+  .gchips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gchip {
+    border: none; border-radius: 999px; padding: 8px 13px; background: var(--surface-2); color: #fff;
+    font: 600 14px var(--font); cursor: pointer; transition: background 0.25s;
+  }
+  .gchip.on { background: var(--accent); }
   .mine-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); font: 700 14px var(--font); cursor: pointer; }
   .mine-row small { display: block; font-weight: 500; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
   .fsheet-backdrop { z-index: 37; }
@@ -507,6 +514,8 @@
       <div class="grabber"></div>
       <h4>Stemming</h4>
       <div class="moodgrid" id="moods"></div>
+      <h4>Genre</h4>
+      <div class="gchips" id="genres"></div>
       <h4>Diensten</h4>
       <label class="mine-row" for="mineSwitch">
         <span>Alleen mijn diensten<small id="mineSub"></small></span>
@@ -543,7 +552,7 @@
    *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
    * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
-  const APP_VERSION = "10 (2026-12-03)";
+  const APP_VERSION = "11 (2026-12-03)";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -562,6 +571,34 @@
   const PASS_WEIGHT = -0.4;
   const TASTE_STRENGTH = 0.8;
   const SURPRISE = 1.0;
+  /*
+   * Genre filter (in the filter sheet). `all` = the genres a title must have; a romcom is
+   * romance + comedy. A genre only shows up when the current tab has at least GENRE_MIN titles of it.
+   */
+  const GENRE_MIN = 5;
+  const GENRE_FILTERS = [
+    { id: "horror", label: "Horror", icon: "👻", all: ["Horror"] },
+    { id: "action", label: "Actie", icon: "💥", all: ["Action"] },
+    { id: "romcom", label: "Romcom", icon: "😍", all: ["Romance", "Comedy"] },
+    { id: "romance", label: "Romantiek", icon: "💕", all: ["Romance"] },
+    { id: "comedy", label: "Komedie", icon: "😂", all: ["Comedy"] },
+    { id: "animation", label: "Animatie & tekenfilms", icon: "🎨", all: ["Animation"] },
+    { id: "thriller", label: "Thriller", icon: "🔪", all: ["Thriller"] },
+    { id: "crime", label: "Misdaad", icon: "🚔", all: ["Crime"] },
+    { id: "scifi", label: "Sciencefiction", icon: "🚀", all: ["Science Fiction"] },
+    { id: "fantasy", label: "Fantasy", icon: "🧙", all: ["Fantasy"] },
+    { id: "drama", label: "Drama", icon: "🎭", all: ["Drama"] },
+    { id: "adventure", label: "Avontuur", icon: "🧭", all: ["Adventure"] },
+    { id: "mystery", label: "Mysterie", icon: "🔍", all: ["Mystery"] },
+    { id: "family", label: "Familie", icon: "👨‍👩‍👧", all: ["Family"] },
+    { id: "documentary", label: "Documentaire", icon: "🎥", all: ["Documentary"] },
+    { id: "reality", label: "Reality", icon: "📺", all: ["Reality"] }
+  ];
+  const genreFits = (f, id) => {
+    const g = GENRE_FILTERS.find(x => x.id === id);
+    return !g || g.all.every(n => f.genres.includes(n));
+  };
+
   const SNAPSHOT_URL = "films.json";
   const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
 
@@ -612,7 +649,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou"
+      type: "movie", mood: "foryou", genre: "all"
     };
   }
   function loadState() {
@@ -848,6 +885,7 @@
     $("setup").classList.remove("show");
     syncType();
     renderMoods();
+    renderGenres();
     updateMineButton();
     updateSoundButton();
     updateBadge();
@@ -870,6 +908,7 @@
   function passesFilters(f) {
     if (f.type !== state.type) return false;
     if (state.hideCinema && f.inCinema) return false;
+    if (!genreFits(f, state.genre)) return false;
     if (!state.showSeen && seen.has(filmKey(f))) return false;
     if (state.onlyMine) {
       const mine = mySubs();
@@ -929,12 +968,30 @@
     closeFilter();
   });
 
+  function renderGenres() {
+    const have = GENRE_FILTERS.filter(g => allFilms.filter(f => f.type === state.type && genreFits(f, g.id)).length >= GENRE_MIN);
+    if (state.genre !== "all" && !have.some(g => g.id === state.genre)) state.genre = "all";
+    $("genres").innerHTML = [{ id: "all", label: "Alle genres", icon: "" }, ...have].map(g =>
+      `<button type="button" class="gchip${g.id === state.genre ? " on" : ""}" data-genre="${g.id}">${g.icon ? g.icon + " " : ""}${esc(g.label)}</button>`).join("");
+    updateFilterUi();
+  }
+  $("genres").addEventListener("click", e => {
+    const b = e.target.closest(".gchip");
+    if (!b) return;
+    state.genre = b.dataset.genre;
+    saveState();
+    renderGenres();
+    applyFilter();
+    closeFilter();
+  });
+
   // The filter button shows a dot when a mood or "Mijn diensten" is active; the label under the
   // tabs always tells what you are looking at.
   function updateFilterUi() {
     const m = MOODS.find(x => x.id === state.mood) || MOODS[0];
-    $("moodLabel").textContent = `${m.icon} ${m.label}${state.onlyMine ? " · Mijn diensten" : ""}`;
-    $("filterBtn").classList.toggle("active", state.mood !== "foryou" || state.onlyMine);
+    const g = GENRE_FILTERS.find(x => x.id === state.genre);
+    $("moodLabel").textContent = `${m.icon} ${m.label}${g ? " · " + g.label : ""}${state.onlyMine ? " · Mijn diensten" : ""}`;
+    $("filterBtn").classList.toggle("active", state.mood !== "foryou" || state.onlyMine || !!g);
   }
 
   // Films / Series
@@ -952,6 +1009,7 @@
     saveState();
     syncType();
     renderMoods();
+    renderGenres();
     applyFilter();
   });
 
