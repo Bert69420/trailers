@@ -1,0 +1,34 @@
+# Trailers
+
+Swipe door trailers van films en series die in België te streamen zijn. Eén pagina (`index.html`), geen server, geen account.
+Live: https://bert69420.github.io/trailers/
+
+## Hoe het werkt
+- `index.html`: de hele app (opmaak, logica). Wat de gebruiker kiest (diensten, smaak, matches) blijft in de browser (`localStorage`).
+- `films.json`: de lijst met titels, trailers en Belgische streamingdiensten. Gemaakt door `update-films.mjs` uit TMDB.
+- `.github/workflows/update-films.yml`: bouwt `films.json` elke maandag opnieuw en pusht het (verlengt ook de vervaldatum met 14 dagen).
+- Statistieken: GoatCounter (`trailers.goatcounter.com`), anoniem, zonder cookies. Alleen aantallen: `like`, `nope`, `match`, `trailer-open`.
+- Trailers: YouTube (`youtube-nocookie.com`). Reclame kan YouTube zelf tonen.
+
+## De lijst vernieuwen
+Automatisch: elke maandag (tabblad Actions, "Lijst vernieuwen"). Handmatig starten: Actions > Lijst vernieuwen > Run workflow.
+Eenmalig nodig: GitHub secret `TMDB_TOKEN` (Settings > Secrets and variables > Actions) met je TMDB "API Read Access Token".
+
+Lokaal:
+```bash
+TMDB_TOKEN=<token> node update-films.mjs
+```
+Dit duurt ongeveer 10 minuten. Het token staat nooit in een bestand.
+
+## Als er iets misgaat
+| Probleem | Wat te doen |
+| --- | --- |
+| App vraagt om een TMDB-sleutel | `films.json` is verlopen. Start de workflow handmatig, of bouw lokaal. |
+| Workflow faalt | Kijk in Actions naar de fout. Meestal een ongeldig of verlopen token: vervang de secret `TMDB_TOKEN`. De oude lijst blijft staan tot hij verloopt. |
+| Een trailer speelt niet af | Normaal: sommige video's zijn in België geblokkeerd. Oplossing op termijn: YouTube Data API-sleutel (zie TODO). |
+| Geen cijfers in GoatCounter | Een adblocker blokkeert het script, of de pagina draait op localhost (die telt niet mee). |
+
+## Waar je op moet letten
+- Het TMDB-token vernieuw je op themoviedb.org (Settings > API). Werk daarna de GitHub secret bij.
+- TMDB is gratis voor niet-commercieel gebruik. Verdien je ooit geld met de app (reclame, abonnement), regel dan eerst de TMDB-voorwaarden.
+- Streaminggegevens komen uit TMDB / JustWatch. Dat moet in de app vermeld blijven.
