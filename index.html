@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trailers</title>
+<!-- Open the connections to YouTube early: the first trailer starts sooner. -->
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="dns-prefetch" href="https://s.ytimg.com">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
@@ -626,7 +631,8 @@
    *                         (services, settings, taste, seen titles, matches). Nothing leaves the device except the optional anonymous counts (GOATCOUNTER).
    *  REGION                 Country used for "in cinemas" and streaming services.
    *  PREVIEW_START          Second of the trailer where the preview starts (and starts over when it ends).
-   *  PREVIEW_FAIL_MS        YouTube answers but the trailer is still not playing after this long: try the backup trailer.
+   *  FAIL_FIRST_MS / FAIL_MS  The trailer is still not playing after this long: try the backup trailer. The first
+   *                         one gets longer (YouTube starts cold), later ones are normally ready in about a second.
    *  INFO_FADE_MS           Idle time before title and shade fade away so the subtitles are readable.
    *  SWIPE_THRESHOLD / SWIPE_MS  Drag distance (px) for a like / pass, and the fly-out animation time.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
@@ -645,7 +651,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "21 (2026-12-03)";
+  const APP_VERSION = "22 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -657,7 +663,8 @@
   const STATE_KEY = "trailers_state_v1";
   const REGION = "BE";
   const PREVIEW_START = 0;
-  const PREVIEW_FAIL_MS = 8000;
+  const FAIL_FIRST_MS = 12000;
+  const FAIL_MS = 4000;
   const INFO_FADE_MS = 3000;
   const SWIPE_THRESHOLD = 110;
   const SWIPE_MS = 380;
@@ -1366,6 +1373,8 @@
     tag.src = "https://www.youtube.com/iframe_api";
     document.head.appendChild(tag);
   }
+  // Load the player right at the start (while the list is still loading), so the first trailer does not wait for it.
+  if (state.preview) loadYouTubeApi();
   window.onYouTubeIframeAPIReady = () => {
     const vars = { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, disablekb: 1, fs: 0, iv_load_policy: 3, cc_load_policy: 1 };
     if (/^https?:/.test(location.origin)) vars.origin = location.origin;
@@ -1381,6 +1390,7 @@
 
   const hostEl = () => $("ytHost");
   let ytSubs = false;
+  let ytWarm = false; // true once a trailer has played: YouTube is then fast
   function setHostMode(f) {
     const h = hostEl();
     ytSubs = needsSubs(f);
@@ -1418,10 +1428,19 @@
   function startKey() {
     clearTimeout(ytTimer);
     try { yt.mute(); yt.loadVideoById({ videoId: ytKeys[ytIndex], startSeconds: PREVIEW_START }); } catch (e) { return; }
-    ytTimer = setTimeout(nextKey, PREVIEW_FAIL_MS); // never started: try the backup
+    ytTimer = setTimeout(checkStarted, ytWarm ? FAIL_MS : FAIL_FIRST_MS);
+  }
+  // Not playing yet: still buffering = give it a little longer once, otherwise try the backup trailer.
+  let ytExtended = false;
+  function checkStarted() {
+    let st = null;
+    try { st = yt.getPlayerState(); } catch (e) { /* ignore */ }
+    if (st === 3 && !ytExtended) { ytExtended = true; ytTimer = setTimeout(checkStarted, FAIL_MS); return; }
+    nextKey();
   }
   function nextKey() {
     clearTimeout(ytTimer);
+    ytExtended = false;
     if (ytIndex + 1 < ytKeys.length) { ytIndex++; startKey(); return; }
     hostEl().classList.remove("live"); // no trailer plays: the poster window stays
     try { yt.pauseVideo(); } catch (e) { /* ignore */ }
@@ -1429,6 +1448,8 @@
   function onYtState(e) {
     if (e.data === 1) {
       clearTimeout(ytTimer);
+      ytWarm = true;
+      ytExtended = false;
       hostEl().classList.add("live");
       setCaptions(ytSubs);
       trySound();
