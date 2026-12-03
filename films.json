@@ -1,0 +1,129 @@
+{
+  "generatedAt": "2026-12-03T10:29:57.930Z",
+  "expiresAt": "2026-12-17T10:29:57.930Z",
+  "region": "BE",
+  "films": [
+    {
+      "id": 1300968,
+      "title": "The Hunger Games: Sunrise on the Reaping",
+      "genre": "Science Fiction · Action",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/5ffVOGY3x3Sn3jovzvycJeizpks.jpg",
+      "trailerKey": "Dr060OLTodE",
+      "services": [],
+      "inCinema": true
+    },
+    {
+      "id": 1003596,
+      "title": "Avengers: Doomsday",
+      "genre": "Science Fiction · Action",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/sLYCyO58UvBuBtbHTQjPCCgJ4dG.jpg",
+      "trailerKey": "Wb8Tq_HD4E8",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 969681,
+      "title": "Spider-Man: Brand New Day",
+      "genre": "Science Fiction · Action",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg",
+      "trailerKey": "P3uI5sLosKU",
+      "services": [
+        "Netflix"
+      ],
+      "inCinema": false
+    },
+    {
+      "id": 1153576,
+      "title": "Street Fighter",
+      "genre": "Action · Fantasy",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/dJPT2Uf12X6aFg8i5N67NTpIZ9t.jpg",
+      "trailerKey": "U6sbm1OaJb8",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1368337,
+      "title": "The Odyssey",
+      "genre": "Adventure · Action",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/5rhTDKUhPYvpdQIijFIs5VoWsON.jpg",
+      "trailerKey": "AyIZ9tiiN8I",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1255833,
+      "title": "Whalefall",
+      "genre": "Thriller",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/vjTYUTgh9nO88i6HZ4YPRhiFL05.jpg",
+      "trailerKey": "1dyCLoB0-nA",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1741617,
+      "title": "Hansel & Gretel's Halloween",
+      "genre": "Horror · Fantasy",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/taNnBPN5FrJqYxsiJIqAL0KhqZ.jpg",
+      "trailerKey": "ix27wcPrFw4",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1263337,
+      "title": "Heart of the Beast",
+      "genre": "Adventure · Thriller",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/6sYemVUn79UPKz1ZsSG6kPU4RVy.jpg",
+      "trailerKey": "UkMuGKqAux4",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1137888,
+      "title": "The Man with the Bag",
+      "genre": "Family · Comedy",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/s5nq2q5tB9N0nUYsZE9LR1BuQw6.jpg",
+      "trailerKey": "PEVkJHLq4rQ",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1400940,
+      "title": "Clayface",
+      "genre": "Horror · Thriller",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/9l1NuFjel2j89hiuiJbsxfblqjy.jpg",
+      "trailerKey": "f7jlCqdtwdM",
+      "services": [],
+      "inCinema": false
+    },
+    {
+      "id": 1765072,
+      "title": "You Can See Everything",
+      "genre": "Documentary",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/1CfIdJEAm3m1bgZ0jgjmZRxiCi5.jpg",
+      "trailerKey": "IEx8D1Wb__U",
+      "services": [],
+      "inCinema": true
+    },
+    {
+      "id": 1423191,
+      "title": "Resident Evil",
+      "genre": "Horror · Science Fiction",
+      "year": "2026",
+      "poster": "https://image.tmdb.org/t/p/w780/gAgWJhUSQWCgtKR8170nMkYlBda.jpg",
+      "trailerKey": "mNd1gb19A-c",
+      "services": [],
+      "inCinema": false
+    }
+  ]
+}
