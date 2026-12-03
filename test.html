@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Trailers – afspeeltest</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; background: #0b0c10; color: #fff; }
+  h1 { font-size: 22px; margin: 4px 0 6px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  p { color: #b4b4bb; margin: 0 0 10px; }
+  .test { background: #1c1c1e; border-radius: 16px; padding: 14px; margin: 16px 0; }
+  .box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; margin: 8px 0; }
+  .box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .status { font: 600 13px ui-monospace, Menlo, monospace; color: #ffd60a; min-height: 18px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button { border: 0; border-radius: 12px; padding: 12px 16px; font: 700 15px inherit; background: #ff375f; color: #fff; }
+  button.alt { background: #3a3a3c; }
+  pre { background: #000; border-radius: 10px; padding: 10px; font: 11px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; color: #9be39b; }
+  #summary { font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>Afspeeltest</h1>
+<p>Open deze pagina op je iPhone. Er start vanzelf iets. Wacht 15 seconden, doe dan de knoppen bij test 3, en tik op <b>Kopieer resultaat</b> onderaan. Plak dat in de chat (of maak een screenshot). Geen geluid? Dat is info, geen fout.</p>
+
+<div class="test">
+  <h2>Test 1 · gewoon iframe (zoals nu)</h2>
+  <p>Start vanzelf, gedempt. Dit is hoe de app het nu doet.</p>
+  <div class="box" id="box1"></div>
+  <div class="status" id="st1">wacht…</div>
+</div>
+
+<div class="test">
+  <h2>Test 2 · YouTube-speler via de officiële API</h2>
+  <p>Start ook vanzelf, gedempt, zonder tik.</p>
+  <div class="box"><div id="p2"></div></div>
+  <div class="status" id="st2">wacht…</div>
+</div>
+
+<div class="test">
+  <h2>Test 3 · één vaste speler na een tik</h2>
+  <p>Eerst tik je op Start. Daarna wisselen we van trailer in dezelfde speler. De vraag: speelt het, en blijft geluid aan?</p>
+  <div class="box"><div id="p3"></div></div>
+  <div class="status" id="st3">tik op Start</div>
+  <div class="row">
+    <button id="b3start">Start</button>
+    <button class="alt" id="b3sound">Geluid aan</button>
+    <button class="alt" id="b3next">Volgende trailer (met tik)</button>
+    <button class="alt" id="b3auto">Volgende zonder tik (na 3 s)</button>
+  </div>
+</div>
+
+<div class="test">
+  <p id="summary">Resultaat volgt…</p>
+  <div class="row"><button id="copy">Kopieer resultaat</button></div>
+  <pre id="log"></pre>
+</div>
+
+<script>
+  // Throwaway test page: nothing is stored or sent anywhere. It only plays public YouTube trailers.
+  const KEYS = ["U2Qp5pL3ovA", "GAp2_0JJskk", "8ugaeA-nMTc", "JE9z-gy4De4"];
+  const STATE = { "-1": "UNSTARTED", 0: "ENDED", 1: "PLAYING", 2: "PAUSED", 3: "BUFFERING", 5: "CUED" };
+  const t0 = Date.now();
+  const log = [];
+  const result = { t1: false, t2: false, t3: false, t3auto: false };
+  const $ = id => document.getElementById(id);
+  function say(line) {
+    const s = `${((Date.now() - t0) / 1000).toFixed(1)}s ${line}`;
+    log.push(s);
+    $("log").textContent = log.join("\n");
+    $("log").scrollTop = 1e9;
+  }
+  say("Browser: " + navigator.userAgent);
+  say("Pagina: " + location.origin);
+
+  // ---- Test 1: plain iframe, like the app today ----
+  const k1 = KEYS[0];
+  $("box1").innerHTML = `<iframe id="f1" allow="autoplay; encrypted-media" allowfullscreen src="https://www.youtube.com/embed/${k1}?autoplay=1&mute=1&controls=0&playsinline=1&enablejsapi=1&modestbranding=1&rel=0"></iframe>`;
+  $("f1").addEventListener("load", () => {
+    const send = m => $("f1").contentWindow.postMessage(JSON.stringify(m), "https://www.youtube.com");
+    send({ event: "listening", id: 1, channel: "widget" });
+    send({ event: "command", func: "addEventListener", args: ["onStateChange"], id: 1, channel: "widget" });
+    say("T1 iframe geladen");
+  });
+  window.addEventListener("message", e => {
+    if (e.origin !== "https://www.youtube.com" || e.source !== $("f1").contentWindow) return;
+    let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+    const st = d.event === "onStateChange" ? d.info : (d.event === "infoDelivery" && d.info && "playerState" in d.info ? d.info.playerState : null);
+    if (d.event === "onError") { $("st1").textContent = "FOUT " + d.info; say("T1 FOUT " + d.info); }
+    if (st !== null) {
+      $("st1").textContent = STATE[st] || st;
+      say("T1 " + (STATE[st] || st));
+      if (st === 1) result.t1 = true;
+    }
+  });
+
+  // ---- YouTube IFrame API (tests 2 and 3) ----
+  const ERR = { 2: "ongeldige id", 5: "HTML5-fout", 100: "niet gevonden", 101: "insluiten niet toegestaan", 150: "insluiten niet toegestaan", 153: "geen referrer" };
+  let p2, p3, p3k = 0;
+  window.onYouTubeIframeAPIReady = function () {
+    say("API geladen");
+    p2 = new YT.Player("p2", {
+      width: "100%", height: "100%", videoId: KEYS[1],
+      playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin },
+      events: {
+        onReady: () => say("T2 klaar"),
+        onStateChange: e => { $("st2").textContent = STATE[e.data] || e.data; say("T2 " + (STATE[e.data] || e.data)); if (e.data === 1) result.t2 = true; },
+        onError: e => { $("st2").textContent = "FOUT " + e.data; say("T2 FOUT " + e.data + " (" + (ERR[e.data] || "?") + ")"); }
+      }
+    });
+  };
+  const tag = document.createElement("script");
+  tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = () => say("API kon niet laden");
+  document.head.appendChild(tag);
+
+  // ---- Test 3: one persistent player, created on a tap ----
+  function status3() { try { $("st3").textContent = (STATE[p3.getPlayerState()] || "?") + " · " + (p3.isMuted() ? "gedempt" : "GELUID AAN"); } catch (e) { } }
+  $("b3start").addEventListener("click", () => {
+    if (p3) return;
+    say("T3 Start getikt");
+    p3 = new YT.Player("p3", {
+      width: "100%", height: "100%", videoId: KEYS[2],
+      playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin },
+      events: {
+        onReady: e => { say("T3 klaar"); e.target.playVideo(); },
+        onStateChange: e => { say("T3 " + (STATE[e.data] || e.data) + (p3.isMuted() ? " (gedempt)" : " (geluid aan)")); status3(); if (e.data === 1) result.t3 = true; },
+        onError: e => { $("st3").textContent = "FOUT " + e.data; say("T3 FOUT " + e.data + " (" + (ERR[e.data] || "?") + ")"); }
+      }
+    });
+  });
+  $("b3sound").addEventListener("click", () => { if (!p3) return; p3.unMute(); p3.setVolume(100); say("T3 geluid aan gevraagd (tik)"); setTimeout(status3, 400); });
+  $("b3next").addEventListener("click", () => { if (!p3) return; p3k = (p3k + 1) % KEYS.length; p3.loadVideoById(KEYS[p3k]); say("T3 volgende trailer (tik) " + KEYS[p3k]); setTimeout(status3, 1500); });
+  $("b3auto").addEventListener("click", () => {
+    if (!p3) return;
+    say("T3 wisselt over 3 s zonder tik. Blijft het geluid aan?");
+    setTimeout(() => {
+      p3k = (p3k + 1) % KEYS.length;
+      p3.loadVideoById(KEYS[p3k]);
+      say("T3 automatisch gewisseld " + KEYS[p3k]);
+      setTimeout(() => { status3(); say("T3 na wissel zonder tik: " + (p3.isMuted() ? "gedempt" : "geluid aan") + ", status " + (STATE[p3.getPlayerState()] || "?")); if (p3.getPlayerState() === 1) result.t3auto = true; }, 3000);
+    }, 3000);
+  });
+
+  // ---- Summary + copy ----
+  setInterval(() => {
+    const y = v => v ? "JA" : "nee";
+    $("summary").textContent = `Speelt zonder tik: test 1 (iframe) ${y(result.t1)} · test 2 (API) ${y(result.t2)} | na tik: test 3 ${y(result.t3)} | wissel zonder tik: ${y(result.t3auto)}`;
+    status3();
+  }, 1000);
+  $("copy").addEventListener("click", async () => {
+    const text = $("summary").textContent + "\n\n" + log.join("\n");
+    try { await navigator.clipboard.writeText(text); $("copy").textContent = "Gekopieerd ✓"; }
+    catch (e) { $("copy").textContent = "Selecteer de tekst hieronder zelf"; }
+  });
+</script>
+</body>
+</html>
