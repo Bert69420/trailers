@@ -11,6 +11,7 @@
 //   FREE_SERVICES    services we treat as free to watch (free, or free with ads / an account).
 //                    Everything else is a paid subscription, even if TMDB lists it under "free".
 //   MAX_MOVIES/TV    upper limit per type in films.json (most popular first)
+//   lang (per title) original language, so the app knows which trailers need subtitles
 //   Trailers: every title in films.json has at least one trailer that YouTube confirms exists and
 //   may be embedded (trailerKey), plus a backup (trailerKeys). Titles without one are left out.
 //   EXPIRES_DAYS     after this many days the app stops using films.json
@@ -147,6 +148,7 @@ function buildTitle(type, d, cinemaSet) {
     title: type === "movie" ? d.title : d.name,
     genres: genreNames(d.genres),
     year: ((type === "movie" ? d.release_date : d.first_air_date) || "").slice(0, 4),
+    lang: d.original_language || null,
     poster: TMDB_IMG + d.poster_path,
     candidates: trailerCandidates(d.videos),
     services,
