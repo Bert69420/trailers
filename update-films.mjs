@@ -12,16 +12,21 @@
 //                    Everything else is a paid subscription, even if TMDB lists it under "free".
 //   MAX_MOVIES/TV    upper limit per type in films.json (most popular first)
 //   lang (per title) original language, so the app knows which trailers need subtitles
+//   collection (films) the saga a film belongs to ({ id, name }); the other parts that are on a Belgian
+//                    service are added too, and sagas are never cut in half by MAX_MOVIES
+//   firstSeen        date this title first appeared in films.json ("new this week" in the app). The first build
+//                    with this feature is the baseline: nothing is marked new then.
+//   newSeason        series whose latest season (2 or higher) started within the last 60 days
 //   Trailers: every title in films.json has at least one trailer that YouTube confirms exists and
 //   may be embedded (trailerKey), plus a backup (trailerKeys). Titles without one are left out.
 //   EXPIRES_DAYS     after this many days the app stops using films.json
 
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
 const REGION = "BE";
-const PAGES = { all: 10, free: 6, provider: 4, genre: 2 };
+const PAGES = { all: 25, free: 10, provider: 8, genre: 5 };
 // Extra titles per genre so that moods such as romance or horror have enough to show.
 const GENRES = {
   movie: [10749, 27, 35, 99, 10751, 16, 53, 9648, 878, 18],
@@ -33,8 +38,9 @@ const BE_PROVIDERS = { "VRT MAX": 312, "VTM GO": 1909, "RTBF Auvio": 461, "RTL P
 const PROVIDER_ALIAS = { "Telenet": "Streamz" };
 const aliased = p => ({ ...p, provider_name: PROVIDER_ALIAS[p.provider_name] || p.provider_name });
 const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
-const MAX_MOVIES = 600;
-const MAX_TV = 400;
+const MAX_MOVIES = 1800;
+const MAX_TV = 900;
+const MIN_SAGA = 3; // a saga with at least this many titles is kept whole
 const EXPIRES_DAYS = 14;
 const PARALLEL = 8;
 
@@ -133,6 +139,12 @@ function rememberProvider(p) {
   providers[p.provider_name] ||= { logo: p.logo_path || null, free: FREE_SERVICES.has(p.provider_name) };
 }
 
+const TODAY = new Date().toISOString().slice(0, 10);
+function hasNewSeason(d) {
+  const aired = (d.seasons || []).filter(s => s.season_number >= 2 && s.air_date && s.air_date <= TODAY)
+    .sort((a, b) => b.season_number - a.season_number);
+  return aired.length > 0 && Date.now() - new Date(aired[0].air_date).getTime() < 60 * 24 * 60 * 60 * 1000;
+}
 function buildTitle(type, d, cinemaSet) {
   const be = d["watch/providers"]?.results?.[REGION] || {};
   const flat = (be.flatrate || []).map(aliased);
@@ -157,6 +169,10 @@ function buildTitle(type, d, cinemaSet) {
     rating: Math.round((d.vote_average || 0) * 10) / 10,
     runtime: runtime || null,
     seasons: type === "tv" ? d.number_of_seasons || null : null,
+    ...(type === "movie" && d.belongs_to_collection
+      ? { collection: { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name.replace(/\s*[-–]?\s*(Collection|Filmreeks|Saga|Trilogy|Film Series)$/i, "").trim() } }
+      : {}),
+    ...(type === "tv" && hasNewSeason(d) ? { newSeason: true } : {}),
     popularity: d.popularity || 0
   };
 }
@@ -178,9 +194,19 @@ async function collect(type, max, cinemaSet) {
   const ids = [...new Set(idLists.flat())];
   console.log(`${type}: ${ids.length} candidates, fetching details…`);
 
-  const details = await mapLimit(ids, id =>
-    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" }).catch(() => null)
-  );
+  const fetchDetails = id =>
+    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" }).catch(() => null);
+  let details = await mapLimit(ids, fetchDetails);
+  if (type === "movie") {
+    // Sagas: add the other released parts of every collection (they only stay if a Belgian service has them).
+    const have = new Set(ids);
+    const collectionIds = [...new Set(details.filter(d => d?.belongs_to_collection).map(d => d.belongs_to_collection.id))];
+    const collections = await mapLimit(collectionIds, id => tmdb(`/collection/${id}`, { language: "en-US" }).catch(() => null));
+    const extra = [...new Set(collections.filter(Boolean).flatMap(c =>
+      (c.parts || []).filter(p => p.poster_path && p.release_date && p.release_date <= TODAY && !have.has(p.id)).map(p => p.id)))];
+    console.log(`movie: ${collectionIds.length} sagas, ${extra.length} extra parts to check`);
+    details = details.concat(await mapLimit(extra, fetchDetails));
+  }
   const titles = details
     .filter(d => d && d.poster_path)
     .map(d => buildTitle(type, d, cinemaSet))
@@ -189,14 +215,33 @@ async function collect(type, max, cinemaSet) {
   await checkTrailers(titles);
   const withTrailer = titles.filter(t => t.trailerKey);
   console.log(`${type}: ${titles.length - withTrailer.length} titles dropped (no trailer that can be embedded)`);
-  return withTrailer.sort((a, b) => b.popularity - a.popularity).slice(0, max);
+  const sorted = withTrailer.sort((a, b) => b.popularity - a.popularity);
+  const keep = new Set(sorted.slice(0, max));
+  // A saga is never cut in half: when it has MIN_SAGA or more titles, all of them stay.
+  const bySaga = new Map();
+  for (const t of sorted) if (t.collection) bySaga.set(t.collection.id, [...(bySaga.get(t.collection.id) || []), t]);
+  for (const parts of bySaga.values()) if (parts.length >= MIN_SAGA) parts.forEach(t => keep.add(t));
+  return sorted.filter(t => keep.has(t));
 }
 
 const nowPlaying = await listIds("movie", "/movie/now_playing", { region: REGION }, CINEMA_PAGES);
 const cinemaSet = new Set(nowPlaying);
 const movies = await collect("movie", MAX_MOVIES, cinemaSet);
 const series = await collect("tv", MAX_TV, cinemaSet);
-const films = [...movies, ...series].map(({ popularity, ...t }) => t);
+// "New": a title that was not in the previous films.json. The first build with this feature is the baseline.
+let previous = null;
+try { if (existsSync("films.json")) previous = JSON.parse(readFileSync("films.json", "utf8")); } catch (e) { previous = null; }
+const known = new Map((previous?.films || []).map(t => [`${t.type}-${t.id}`, t]));
+const baseline = !previous?.firstSeenTracked; // set by the first build that knows about firstSeen
+const firstSeenOf = t => {
+  const before = known.get(`${t.type}-${t.id}`);
+  if (before) return before.firstSeen || null;
+  return baseline ? null : TODAY;
+};
+const films = [...movies, ...series].map(({ popularity, ...t }) => {
+  const firstSeen = firstSeenOf(t);
+  return firstSeen ? { ...t, firstSeen } : t;
+});
 
 if (!films.length) throw new Error("No titles with trailers were found.");
 
@@ -210,6 +255,7 @@ writeFileSync("films.json", JSON.stringify({
   generatedAt: now.toISOString(),
   expiresAt: expires.toISOString(),
   region: REGION,
+  firstSeenTracked: true,
   providers: catalogue,
   films
 }));
