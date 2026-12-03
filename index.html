@@ -463,7 +463,7 @@
 
     <div class="footnote">
       <!-- TODO: replace with official TMDB logo from https://www.themoviedb.org/about/logos-attribution -->
-      <div id="sampleNote"></div>
+      <div id="note"></div>
       This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability via TMDB / JustWatch.
     </div>
 
@@ -502,6 +502,9 @@
    *  SWIPE_THRESHOLD        Drag distance (px) needed to count as a like / pass.
    *  SWIPE_MS               Duration of the card fly-out animation.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
+   *  SNAPSHOT_URL           films.json: a saved list of films (made by update-films.mjs) so
+   *                         visitors do not need a key. It has an expiry date; once that has
+   *                         passed the app ignores it and asks for a TMDB key instead.
    * The API key is NEVER stored in this file: the user types it in at runtime.
    */
   const TMDB_BASE = "https://api.themoviedb.org/3";
@@ -515,6 +518,7 @@
   const SWIPE_THRESHOLD = 110;
   const SWIPE_MS = 380;
   const VISIBLE_CARDS = 3;
+  const SNAPSHOT_URL = "films.json";
 
   const SAMPLE_FILMS = [
     { title: "Film One", genre: "Thriller", year: "2026", c: "linear-gradient(160deg,#1e3a8a,#0f172a)", services: ["Streaming A"], trailerKey: null, poster: null, inCinema: false },
@@ -641,7 +645,7 @@
       if (!loaded.length) throw new TmdbError("No films with trailers were found.", 0);
 
       if ($("remember").checked) saveKey(key); else forgetKey();
-      $("sampleNote").textContent = "";
+      $("note").textContent = "";
       startSwiping(loaded);
     } catch (err) {
       if (err.status === 401) forgetKey();
@@ -667,14 +671,31 @@
   $("useSamples").addEventListener("click", () => {
     setError("");
     setStatus("");
-    $("sampleNote").textContent = "Sample films for testing only.";
+    $("note").textContent = "Sample films for testing only.";
     startSwiping(SAMPLE_FILMS);
   });
 
-  // Auto-start when a key was remembered on this computer.
+  // Use the saved film list (films.json) as long as it has not expired.
+  async function loadSnapshot() {
+    try {
+      const res = await fetch(SNAPSHOT_URL, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const expires = new Date(data.expiresAt);
+      if (!(expires > new Date())) {
+        setError(`The shared film list expired on ${expires.toLocaleDateString("en-GB")}. Use your own TMDB key to keep swiping.`);
+        return;
+      }
+      if (!Array.isArray(data.films) || !data.films.length) return;
+      $("note").textContent = `Film list from ${new Date(data.generatedAt).toLocaleDateString("en-GB")}.`;
+      startSwiping(data.films);
+    } catch (e) { /* no snapshot (for example opened from file://): the key form stays */ }
+  }
+
+  // Start: a key remembered on this computer wins, otherwise the shared film list.
   (function autoStart() {
     const saved = readSavedKey();
-    if (!saved) return;
+    if (!saved) { loadSnapshot(); return; }
     $("apiKey").value = saved;
     $("remember").checked = true;
     loadLive(saved);
