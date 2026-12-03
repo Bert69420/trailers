@@ -10,6 +10,7 @@ Link: https://bert69420.github.io/trailers/
 - [ ] Vervaldatum van `films.json`: 17 december 2026. Daarna nieuwe lijst maken met `node update-films.mjs`.
 
 ## Ideeën: features
+- [ ] GoPlay en VTM GO ontbreken grotendeels in TMDB. Tweede bron nodig (bijv. Streaming Availability API, vraagt een sleutel).
 - [ ] Al geswipete films onthouden, zodat ze niet terugkomen na een filter.
 - [ ] Een lijst met je "matches" (bekijk, verwijder, deel).
 - [ ] Films in willekeurige volgorde in plaats van populairste eerst.
@@ -24,6 +25,9 @@ Link: https://bert69420.github.io/trailers/
 - [ ] Installeerbaar maken als app op het beginscherm (PWA).
 
 ## Gedaan
+- [x] Bovenbalk opgeruimd (ontwerp A): alleen Films | Series bovenaan, stemming en "Mijn diensten" achter de filterknop.
+- [x] Films en series apart, stemmingen, smaak leren van swipes, gratis Belgische zenders, Streamz (TMDB-naam "Telenet").
+- [x] Elke titel heeft een gecontroleerde trailer (YouTube-check bij het bouwen van `films.json`).
 - [x] Eén bestand `index.html` met toestelrand, swipen, match en trailer-sheet.
 - [x] Lijst van 300 films met trailer en streamingdiensten (`films.json` met vervaldatum).
 - [x] Filter "Alles/Thuis" en "Mijn abo's".

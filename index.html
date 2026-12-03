@@ -74,49 +74,55 @@
   .scroll-view::-webkit-scrollbar { display: none; }
   .view-title { font-size: 34px; font-weight: 800; letter-spacing: -0.8px; margin-bottom: 18px; }
 
-  /* ---------- Discover: top bar ---------- */
+  /* ---------- Discover: top bar ----------
+     Only "Films | Series" floats on the trailer. Mood and "Mijn diensten" live behind the filter button. */
   .topbar {
-    position: absolute; top: 58px; left: 16px; right: 16px;
-    display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 10;
+    position: absolute; top: 58px; left: 0; right: 0; height: 40px;
+    display: flex; justify-content: center; align-items: center; gap: 24px; z-index: 10;
   }
-  .seg {
-    position: relative; display: grid; grid-template-columns: 1fr 1fr;
-    width: 188px; padding: 3px; border-radius: 14px; background: var(--surface);
+  .tabs-type { display: flex; gap: 24px; }
+  .type-tab {
+    position: relative; border: none; background: none; cursor: pointer; padding: 6px 2px;
+    font: 800 17px var(--font); color: rgba(255, 255, 255, 0.55); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    transition: color 0.25s;
   }
-  .seg .thumb {
-    position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px);
-    border-radius: 11px; background: var(--accent);
-    transition: transform 0.35s cubic-bezier(0.3, 0.9, 0.3, 1), background 0.3s;
+  .type-tab.on { color: #fff; }
+  .type-tab::after {
+    content: ""; position: absolute; left: 20%; right: 20%; bottom: 0; height: 3px; border-radius: 2px;
+    background: var(--accent); transform: scaleX(0); transition: transform 0.3s cubic-bezier(0.3, 0.9, 0.3, 1);
   }
-  .seg[data-pos="1"] .thumb { transform: translateX(100%); }
-  .seg button {
-    position: relative; z-index: 1; border: none; background: none; color: var(--muted);
-    font: 700 15px var(--font); padding: 8px 0; cursor: pointer; transition: color 0.25s;
+  .type-tab.on::after { transform: scaleX(1); }
+  .filter-btn {
+    position: absolute; right: 16px; top: 2px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(30, 30, 34, 0.55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    color: #fff; display: grid; place-items: center; cursor: pointer;
   }
-  .seg button.on { color: #fff; }
+  .filter-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+  .filter-btn .dot { display: none; position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid #222; }
+  .filter-btn.active .dot { display: block; }
+  .mood-label {
+    position: absolute; top: 100px; left: 0; right: 0; z-index: 10; text-align: center; border: none; background: none;
+    font: 700 12px var(--font); color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); cursor: pointer;
+  }
 
-  .pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border: none;
-    border-radius: 999px; background: var(--surface); color: var(--text);
-    font: 700 14px var(--font); cursor: pointer; white-space: nowrap;
-    transition: background 0.25s;
-  }
-  .pill[aria-pressed="true"] { background: var(--accent); }
-
-  .moods {
-    position: absolute; top: 104px; left: 0; right: 0; padding: 0 16px;
-    display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; z-index: 10;
-  }
-  .moods::-webkit-scrollbar { display: none; }
+  /* Filter sheet: moods and "Mijn diensten" */
+  .fsheet { z-index: 38; padding-bottom: 40px; }
+  .fsheet h4 { font-size: 13px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; margin: 14px 4px 8px; }
+  .fsheet h4:first-of-type { margin-top: 0; }
+  .moodgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .mood {
-    flex: none; border: 1px solid #2c2c2e; background: transparent; color: var(--muted);
-    border-radius: 999px; padding: 7px 13px; font: 600 14px var(--font); cursor: pointer;
-    transition: background 0.25s, color 0.25s, border-color 0.25s;
+    text-align: left; border: none; border-radius: 14px; padding: 10px 12px; background: var(--surface-2); color: #fff;
+    font: 700 14px/1.25 var(--font); cursor: pointer; transition: background 0.25s;
   }
-  .mood.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mood small { display: block; font-weight: 500; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .mood.on { background: var(--accent); }
+  .mood.on small { color: rgba(255, 255, 255, 0.85); }
+  .mine-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); font: 700 14px var(--font); cursor: pointer; }
+  .mine-row small { display: block; font-weight: 500; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .fsheet-backdrop { z-index: 37; }
 
   /* ---------- Card stack ---------- */
-  .stack { position: absolute; top: 152px; left: 12px; right: 12px; bottom: 172px; }
+  .stack { position: absolute; top: 46px; left: 12px; right: 12px; bottom: 172px; z-index: 1; } /* own stacking context, so the tabs stay on top */
   .card {
     position: absolute; inset: 0; border-radius: 30px; overflow: hidden;
     background: #222 center / cover no-repeat;
@@ -133,6 +139,7 @@
     transition: opacity 0.4s ease;
   }
   .card .preview.live { opacity: 1; }
+  .card::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 140px; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)); }
   .card .shade {
     position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 65%);
@@ -160,16 +167,16 @@
   .chip.has { background: var(--accent); color: #fff; }
 
   .cinema-badge {
-    position: absolute; top: 16px; left: 16px; z-index: 2; padding: 8px 12px; border-radius: 999px;
+    position: absolute; top: 80px; left: 16px; z-index: 2; padding: 8px 12px; border-radius: 999px;
     background: var(--cinema); color: #000; font-size: 13px; font-weight: 800; pointer-events: none;
   }
   .trailer-btn {
-    position: absolute; top: 16px; right: 16px; z-index: 2; border: none; padding: 9px 14px;
+    position: absolute; top: 80px; right: 16px; z-index: 2; border: none; padding: 9px 14px;
     border-radius: 999px; background: rgba(0,0,0,0.5); color: #fff; font: 600 14px var(--font);
     cursor: pointer; backdrop-filter: blur(10px);
   }
   .stamp {
-    position: absolute; top: 62px; z-index: 2; font-size: 36px; font-weight: 900; letter-spacing: 2px;
+    position: absolute; top: 130px; z-index: 2; font-size: 36px; font-weight: 900; letter-spacing: 2px;
     padding: 2px 14px; border: 5px solid; border-radius: 12px; opacity: 0; pointer-events: none;
   }
   .stamp.like { left: 22px; color: var(--like); border-color: var(--like); transform: rotate(-14deg); }
@@ -326,9 +333,9 @@
     .island, .statusbar, .home-indicator { display: none; }
 
     .scroll-view { padding-top: calc(var(--safe-top) + 24px); padding-bottom: calc(var(--safe-bottom) + 110px); }
-    .topbar { top: calc(var(--safe-top) + 12px); }
-    .moods { top: calc(var(--safe-top) + 58px); }
-    .stack { top: calc(var(--safe-top) + 106px); bottom: calc(var(--safe-bottom) + 150px); }
+    .topbar { top: calc(var(--safe-top) + 10px); }
+    .mood-label { top: calc(var(--safe-top) + 52px); }
+    .stack { top: calc(var(--safe-top) + 2px); bottom: calc(var(--safe-bottom) + 150px); }
     .controls { bottom: calc(var(--safe-bottom) + 76px); }
     .tabbar { height: calc(64px + var(--safe-bottom)); padding-bottom: calc(var(--safe-bottom) + 4px); }
     .setup { padding: calc(var(--safe-top) + 60px) 30px calc(var(--safe-bottom) + 40px); }
@@ -357,15 +364,16 @@
     <!-- ===== Tab 1: Ontdek ===== -->
     <section class="view show" id="viewDiscover">
       <div class="topbar">
-        <div class="seg" id="typeSeg" data-pos="0" role="tablist" aria-label="Films of series">
-          <i class="thumb"></i>
-          <button type="button" class="on" data-type="movie" role="tab">Films</button>
-          <button type="button" data-type="tv" role="tab">Series</button>
+        <div class="tabs-type" id="typeSeg" role="tablist" aria-label="Films of series">
+          <button type="button" class="type-tab on" data-type="movie" role="tab">Films</button>
+          <button type="button" class="type-tab" data-type="tv" role="tab">Series</button>
         </div>
-        <button class="pill" id="mineBtn" type="button" aria-pressed="false">Mijn diensten</button>
+        <button class="filter-btn" id="filterBtn" type="button" aria-label="Filters: stemming en diensten">
+          <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+          <i class="dot"></i>
+        </button>
       </div>
-
-      <div class="moods" id="moods" aria-label="Stemming"></div>
+      <button class="mood-label" id="moodLabel" type="button"></button>
 
       <div class="stack" id="stack">
         <div class="empty" id="empty">
@@ -439,6 +447,20 @@
       <button class="btn" id="trailerClose" type="button">Done</button>
     </div>
 
+    <!-- Filter sheet: mood and "Mijn diensten" -->
+    <div class="sheet-backdrop fsheet-backdrop" id="fBackdrop"></div>
+    <div class="sheet fsheet" id="fSheet" role="dialog" aria-label="Filters">
+      <div class="grabber"></div>
+      <h4>Stemming</h4>
+      <div class="moodgrid" id="moods"></div>
+      <h4>Diensten</h4>
+      <label class="mine-row" for="mineSwitch">
+        <span>Alleen mijn diensten<small id="mineSub"></small></span>
+        <span class="switch"><input type="checkbox" id="mineSwitch"><i></i></span>
+      </label>
+      <button class="btn" id="fClose" type="button">Klaar</button>
+    </div>
+
     <div class="home-indicator"></div>
   </div>
 </div>
@@ -466,7 +488,7 @@
    *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
    * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
-  const APP_VERSION = "3 (2026-12-03)";
+  const APP_VERSION = "4 (2026-12-03)";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -504,21 +526,21 @@
    * and passes the optional limits. `types` tells in which tab the mood appears.
    */
   const MOODS = [
-    { id: "foryou", label: "Voor jou", icon: "✨", types: ["movie", "tv"] },
-    { id: "free", label: "Gratis kijken", icon: "🆓", types: ["movie", "tv"], free: true },
-    { id: "light", label: "Licht bij het eten", icon: "🍽️", types: ["movie", "tv"],
+    { id: "foryou", hint: "Op jouw smaak", label: "Voor jou", icon: "✨", types: ["movie", "tv"] },
+    { id: "free", hint: "Zonder abonnement", label: "Gratis kijken", icon: "🆓", types: ["movie", "tv"], free: true },
+    { id: "light", hint: "Luchtig, korte duur", label: "Licht bij het eten", icon: "🍽️", types: ["movie", "tv"],
       any: ["Comedy", "Animation", "Family", "Reality"], none: ["Horror", "Thriller", "Crime", "War", "Mystery", "Documentary"],
       maxRuntime: { movie: 110, tv: 45 }, minRating: 6 },
-    { id: "movienight", label: "Movie night", icon: "🍿", types: ["movie"],
+    { id: "movienight", hint: "Een goeie film", label: "Movie night", icon: "🍿", types: ["movie"],
       any: ["Action", "Adventure", "Science Fiction", "Thriller", "Fantasy", "Comedy"], none: ["Documentary", "TV Movie"], minRating: 6.8 },
-    { id: "binge", label: "Binge-avond", icon: "🛋️", types: ["tv"],
+    { id: "binge", hint: "Series om te bingen", label: "Binge-avond", icon: "🛋️", types: ["tv"],
       any: ["Drama", "Crime", "Mystery", "Science Fiction", "Action", "Fantasy"], minRating: 7.5, minSeasons: 2 },
-    { id: "date", label: "Met je vriendin", icon: "💕", types: ["movie", "tv"],
+    { id: "date", hint: "Romantisch of grappig", label: "Met je vriendin", icon: "💕", types: ["movie", "tv"],
       any: ["Romance", "Comedy"], none: ["Horror", "War", "Crime", "Thriller", "Documentary"], minRating: 6 },
-    { id: "scary", label: "Griezelen", icon: "😱", types: ["movie", "tv"], any: ["Horror", "Thriller", "Mystery"] },
-    { id: "family", label: "Familie", icon: "👨‍👩‍👧", types: ["movie", "tv"],
+    { id: "scary", hint: "Horror en spanning", label: "Griezelen", icon: "😱", types: ["movie", "tv"], any: ["Horror", "Thriller", "Mystery"] },
+    { id: "family", hint: "Voor iedereen", label: "Familie", icon: "👨‍👩‍👧", types: ["movie", "tv"],
       any: ["Family", "Animation", "Kids", "Adventure"], none: ["Horror", "Crime", "Thriller", "War"] },
-    { id: "deep", label: "Diepgaand", icon: "🧠", types: ["movie", "tv"],
+    { id: "deep", hint: "Om over na te denken", label: "Diepgaand", icon: "🧠", types: ["movie", "tv"],
       any: ["Drama", "Documentary", "History", "Mystery", "War"], minRating: 7.3 }
   ];
 
@@ -836,7 +858,8 @@
   function renderMoods() {
     if (!visibleMoods().some(m => m.id === state.mood)) state.mood = "foryou";
     $("moods").innerHTML = visibleMoods().map(m =>
-      `<button type="button" class="mood${m.id === state.mood ? " on" : ""}" data-mood="${m.id}">${m.icon} ${esc(m.label)}</button>`).join("");
+      `<button type="button" class="mood${m.id === state.mood ? " on" : ""}" data-mood="${m.id}">${m.icon} ${esc(m.label)}<small>${esc(m.hint || "")}</small></button>`).join("");
+    updateFilterUi();
   }
   $("moods").addEventListener("click", e => {
     const b = e.target.closest(".mood");
@@ -845,13 +868,24 @@
     saveState();
     renderMoods();
     applyFilter();
+    closeFilter();
   });
+
+  // The filter button shows a dot when a mood or "Mijn diensten" is active; the label under the
+  // tabs always tells what you are looking at.
+  function updateFilterUi() {
+    const m = MOODS.find(x => x.id === state.mood) || MOODS[0];
+    $("moodLabel").textContent = `${m.icon} ${m.label}${state.onlyMine ? " · Mijn diensten" : ""}`;
+    $("filterBtn").classList.toggle("active", state.mood !== "foryou" || state.onlyMine);
+  }
 
   // Films / Series
   function syncType() {
     $("screen").dataset.type = state.type;
-    $("typeSeg").dataset.pos = state.type === "tv" ? "1" : "0";
-    $("typeSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.type === state.type));
+    $("typeSeg").querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", b.dataset.type === state.type);
+      b.setAttribute("aria-selected", String(b.dataset.type === state.type));
+    });
   }
   $("typeSeg").addEventListener("click", e => {
     const b = e.target.closest("button[data-type]");
@@ -863,15 +897,26 @@
     applyFilter();
   });
 
+  // "Mijn diensten" (also available as a switch in Instellingen)
   function updateMineButton() {
-    $("mineBtn").setAttribute("aria-pressed", String(state.onlyMine));
+    $("mineSwitch").checked = !!state.onlyMine;
+    $("mineSub").textContent = state.onlyMine ? "Alleen titels van jouw diensten en gratis zenders" : "Toon alles wat er in België is";
+    updateFilterUi();
   }
-  $("mineBtn").addEventListener("click", () => {
-    state.onlyMine = !state.onlyMine;
+  $("mineSwitch").addEventListener("change", () => {
+    state.onlyMine = $("mineSwitch").checked;
     saveState();
     updateMineButton();
     applyFilter();
   });
+
+  // Filter sheet
+  function openFilter() { $("fSheet").classList.add("show"); $("fBackdrop").classList.add("show"); }
+  function closeFilter() { $("fSheet").classList.remove("show"); $("fBackdrop").classList.remove("show"); }
+  $("filterBtn").addEventListener("click", openFilter);
+  $("moodLabel").addEventListener("click", openFilter);
+  $("fBackdrop").addEventListener("click", closeFilter);
+  $("fClose").addEventListener("click", closeFilter);
 
   // ---------- Cards ----------
   function previewHtml(key) {
