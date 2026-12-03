@@ -713,7 +713,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "35 (2026-12-03)";
+  const APP_VERSION = "36 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -762,8 +762,8 @@
     { id: "reality", label: "Reality", all: ["Reality"] }
   ];
   // Genres you never want to see ("Nooit tonen"): one match anywhere in the title's genres removes it.
-  // "Anime" is not a TMDB genre: animation whose original language is Japanese. Off by default.
-  const ANIME = { id: "anime", label: "Anime", test: f => f.genres.includes("Animation") && f.lang === "ja" };
+  // "Anime" is not a TMDB genre: animation from Japan, China or Korea. Off by default.
+  const ANIME = { id: "anime", label: "Anime", test: f => !!f.anime || (f.genres.includes("Animation") && ["ja", "zh", "ko"].includes(f.lang)) };
   const EXCLUDABLE = () => [ANIME, ...GENRE_FILTERS.filter(g => g.id !== "romcom")];
   const excludeLabel = id => EXCLUDABLE().find(x => x.id === id)?.label;
   const excluded = f => state.exclude.some(id =>

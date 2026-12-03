@@ -161,6 +161,8 @@ function buildTitle(type, d, cinemaSet) {
     genres: genreNames(d.genres),
     year: ((type === "movie" ? d.release_date : d.first_air_date) || "").slice(0, 4),
     lang: d.original_language || null,
+    // Anime = animation from Japan (or China / Korea). Stored as a flag because `genres` keeps only 3 names, which may not include Animation.
+    ...((d.genres || []).some(g => g.name === "Animation") && ["ja", "zh", "ko"].includes(d.original_language) ? { anime: true } : {}),
     poster: TMDB_IMG + d.poster_path,
     candidates: trailerCandidates(d.videos),
     services,
