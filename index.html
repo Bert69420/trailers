@@ -651,7 +651,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "22 (2026-12-03)";
+  const APP_VERSION = "23 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1375,7 +1375,7 @@
   }
   // Load the player right at the start (while the list is still loading), so the first trailer does not wait for it.
   if (state.preview) loadYouTubeApi();
-  window.onYouTubeIframeAPIReady = () => {
+  function createPlayer() {
     const vars = { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, disablekb: 1, fs: 0, iv_load_policy: 3, cc_load_policy: 1 };
     if (/^https?:/.test(location.origin)) vars.origin = location.origin;
     yt = new YT.Player("ytPlayer", {
@@ -1386,7 +1386,19 @@
         onError: () => nextKey()
       }
     });
-  };
+  }
+  window.onYouTubeIframeAPIReady = createPlayer;
+  // A player that no longer answers (after the phone was locked or the app was in the background): build a new one.
+  function rebuildPlayer() {
+    try { yt.destroy(); } catch (e) { /* ignore */ }
+    ytReady = false; ytWarm = false;
+    const old = $("ytPlayer");
+    if (old) old.remove();
+    const fresh = document.createElement("div");
+    fresh.id = "ytPlayer";
+    document.querySelector("#ytHost .hwin").appendChild(fresh);
+    createPlayer();
+  }
 
   const hostEl = () => $("ytHost");
   let ytSubs = false;
@@ -1412,6 +1424,7 @@
   }
   function pauseTrailer() {
     clearTimeout(ytTimer);
+    ytResumed = false;
     hostEl().classList.remove("live");
     try { if (ytReady) yt.pauseVideo(); } catch (e) { /* ignore */ }
   }
@@ -1432,10 +1445,12 @@
   }
   // Not playing yet: still buffering = give it a little longer once, otherwise try the backup trailer.
   let ytExtended = false;
+  let ytResumed = false;
   function checkStarted() {
     let st = null;
     try { st = yt.getPlayerState(); } catch (e) { /* ignore */ }
     if (st === 3 && !ytExtended) { ytExtended = true; ytTimer = setTimeout(checkStarted, FAIL_MS); return; }
+    if (ytResumed) { ytResumed = false; rebuildPlayer(); return; } // came back from the background and nothing plays
     nextKey();
   }
   function nextKey() {
@@ -1450,6 +1465,7 @@
       clearTimeout(ytTimer);
       ytWarm = true;
       ytExtended = false;
+      ytResumed = false;
       hostEl().classList.add("live");
       setCaptions(ytSubs);
       trySound();
@@ -1459,6 +1475,16 @@
     }
     wakeInfo();
   }
+  // Phone locked or app switched: iOS freezes the page and the player. Pause while away; when you
+  // come back, start the current trailer again (and rebuild the player if it does not answer).
+  function resumeTrailer() {
+    if (tab !== "discover" || matchOpen() || $("sheet").classList.contains("show") || !ytWanted.length) return;
+    ytResumed = true;
+    playTrailer(ytWanted);
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pauseTrailer(); else resumeTrailer(); });
+  window.addEventListener("pageshow", e => { if (e.persisted) resumeTrailer(); });
+
   function trySound() {
     if (!state.sound || !userTouched) { soundBlocked = false; updateSoundButton(); return; }
     try { yt.unMute(); } catch (e) { return; }
