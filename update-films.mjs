@@ -27,7 +27,10 @@ const GENRES = {
   tv: [35, 18, 9648, 80, 16, 99, 10765, 10759, 10764]
 };
 const CINEMA_PAGES = 2;
-const BE_PROVIDERS = { "VRT MAX": 312, "VTM GO": 1909, "RTBF Auvio": 461, "RTL Play": 572 };
+const BE_PROVIDERS = { "VRT MAX": 312, "VTM GO": 1909, "RTBF Auvio": 461, "RTL Play": 572, "Streamz": 1857 };
+// TMDB calls Streamz "Telenet" (it carries the HBO catalogue and Streamz originals such as Callboys).
+const PROVIDER_ALIAS = { "Telenet": "Streamz" };
+const aliased = p => ({ ...p, provider_name: PROVIDER_ALIAS[p.provider_name] || p.provider_name });
 const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
 const MAX_MOVIES = 600;
 const MAX_TV = 400;
@@ -131,8 +134,8 @@ function rememberProvider(p) {
 
 function buildTitle(type, d, cinemaSet) {
   const be = d["watch/providers"]?.results?.[REGION] || {};
-  const flat = be.flatrate || [];
-  const freeish = [...(be.free || []), ...(be.ads || [])];
+  const flat = (be.flatrate || []).map(aliased);
+  const freeish = [...(be.free || []), ...(be.ads || [])].map(aliased);
   [...flat, ...freeish].forEach(rememberProvider);
   // Free = a free service listed under flatrate, free or ads.
   const freeNames = [...new Set([...flat, ...freeish].map(p => p.provider_name).filter(n => FREE_SERVICES.has(n)))];
