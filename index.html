@@ -125,7 +125,11 @@
     display: flex;
     gap: 8px;
     z-index: 10;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  .filters::-webkit-scrollbar { display: none; }
+  .filters .pill { flex: none; }
   .pill {
     display: inline-flex;
     align-items: center;
@@ -174,7 +178,10 @@
     transform: translateX(-50%);
     border: 0;
     pointer-events: none;
+    opacity: 0; /* hidden until the video really plays, so YouTube's play/next icons never show */
+    transition: opacity 0.4s ease;
   }
+  .card .preview.live { opacity: 1; }
   .card .shade {
     position: absolute; inset: 0;
     background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 65%);
@@ -438,7 +445,8 @@
     .island, .statusbar, .home-indicator { display: none; }
 
     .header { top: calc(var(--safe-top) + 16px); }
-    .filters { top: calc(var(--safe-top) + 62px); }
+    .filters { top: calc(var(--safe-top) + 62px); gap: 6px; }
+    .filters .pill { padding: 7px 11px; font-size: 14px; }
     .stack { top: calc(var(--safe-top) + 106px); bottom: calc(var(--safe-bottom) + 170px); }
     .controls { bottom: calc(var(--safe-bottom) + 70px); }
     .footnote { bottom: calc(var(--safe-bottom) + 10px); }
@@ -486,6 +494,8 @@
     <div class="filters">
       <button class="pill" id="cinemaToggle" type="button" aria-pressed="false">Alles</button>
       <button class="pill" id="subsBtn" type="button">Mijn abo's</button>
+      <button class="pill" id="previewToggle" type="button" aria-pressed="true">Preview</button>
+      <button class="pill" id="soundToggle" type="button" aria-pressed="true" aria-label="Geluid aan">🔊</button>
     </div>
 
     <div class="stack" id="stack">
@@ -555,6 +565,11 @@
    *  SWIPE_THRESHOLD        Drag distance (px) needed to count as a like / pass.
    *  SWIPE_MS               Duration of the card fly-out animation.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
+   *  PREVIEW_PREF_KEY       localStorage name for the "Preview: aan/uit" choice (ads come from YouTube).
+   *  SOUND_PREF_KEY         localStorage name for the sound choice. The preview always starts
+   *                         muted (browsers block sound before a touch); once you touched the
+   *                         page the sound is switched on through the YouTube player API.
+   *  PREVIEW_SHOW_FALLBACK_MS  If YouTube sends no "playing" message, show the preview anyway after this.
    *  INFO_FADE_MS           Idle time (no touch) before title and shade fade away so the
    *                         trailer subtitles are readable. Any touch brings them back.
    *  SNAPSHOT_URL           films.json: a saved list of films (made by update-films.mjs) so
@@ -566,6 +581,9 @@
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const STORAGE_KEY = "trailers_tmdb_key";
   const SUBS_KEY = "trailers_my_services";
+  const PREVIEW_PREF_KEY = "trailers_preview_on";
+  const SOUND_PREF_KEY = "trailers_sound_on";
+  const PREVIEW_SHOW_FALLBACK_MS = 5000;
   const REGION = "BE";
   const CANDIDATES = 20;
   const MAX_FILMS = 12;
@@ -594,6 +612,9 @@
   let homeOnly = false;  // cinema toggle: false = "Alles", true = "Thuis"
   let mySubs = new Set(readSubs()); // streaming services the user has (empty = no filter)
   let subsDirty = false; // subscriptions changed while the sheet was open
+  let previewOn = readPreviewPref(); // trailer preview on the top card
+  let soundOn = readSoundPref();     // sound for the preview (needs one touch first)
+  let userTouched = false;           // browsers only allow sound after a touch or click
   let sheetTimer = null;
 
   // ---------- Clock ----------
@@ -625,6 +646,18 @@
   }
   function forgetKey() {
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+  }
+  function readPreviewPref() {
+    try { return localStorage.getItem(PREVIEW_PREF_KEY) !== "0"; } catch (e) { return true; }
+  }
+  function savePreviewPref() {
+    try { localStorage.setItem(PREVIEW_PREF_KEY, previewOn ? "1" : "0"); } catch (e) { /* ignore */ }
+  }
+  function readSoundPref() {
+    try { return localStorage.getItem(SOUND_PREF_KEY) !== "0"; } catch (e) { return true; }
+  }
+  function saveSoundPref() {
+    try { localStorage.setItem(SOUND_PREF_KEY, soundOn ? "1" : "0"); } catch (e) { /* ignore */ }
   }
   function readSubs() {
     try {
@@ -758,7 +791,6 @@
         return;
       }
       if (!Array.isArray(data.films) || !data.films.length) return;
-      $("note").textContent = `Film list from ${new Date(data.generatedAt).toLocaleDateString("en-GB")}.`;
       startSwiping(data.films);
     } catch (e) { /* no snapshot (for example opened from file://): the key form stays */ }
   }
@@ -771,6 +803,32 @@
     $("remember").checked = true;
     loadLive(saved);
   })();
+
+  // ---------- Preview on/off ----------
+  function updatePreviewButton() {
+    $("previewToggle").setAttribute("aria-pressed", String(previewOn));
+  }
+  updatePreviewButton();
+  $("previewToggle").addEventListener("click", () => {
+    previewOn = !previewOn;
+    savePreviewPref();
+    updatePreviewButton();
+    render(); // same card, with or without the playing preview
+  });
+
+  // ---------- Sound on/off ----------
+  function updateSoundButton() {
+    $("soundToggle").textContent = soundOn ? "🔊" : "🔇";
+    $("soundToggle").setAttribute("aria-pressed", String(soundOn));
+    $("soundToggle").setAttribute("aria-label", soundOn ? "Geluid aan" : "Geluid uit");
+  }
+  updateSoundButton();
+  $("soundToggle").addEventListener("click", () => {
+    soundOn = !soundOn;
+    saveSoundPref();
+    updateSoundButton();
+    applySound();
+  });
 
   // ---------- Filters ----------
   // "Thuis" hides films that are in cinemas; "Mijn abo's" keeps films on a chosen service.
@@ -803,13 +861,14 @@
   function previewHtml(key) {
     const k = encodeURIComponent(key);
     const src = `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}` +
-      `&start=${PREVIEW_START}&end=${PREVIEW_END}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1`;
+      `&start=${PREVIEW_START}&end=${PREVIEW_END}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1` +
+      `&iv_load_policy=3&fs=0&enablejsapi=1`;
     return `<iframe class="preview" src="${src}" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>`;
   }
 
   function cardHtml(film, isTop) {
     return `
-      ${isTop && film.trailerKey ? previewHtml(film.trailerKey) : ""}
+      ${isTop && previewOn && film.trailerKey ? previewHtml(film.trailerKey) : ""}
       <div class="shade"></div>
       <div class="stamp like">LIKE</div>
       <div class="stamp nope">NOPE</div>
@@ -844,8 +903,57 @@
       trailerBtn.addEventListener("click", e => { e.stopPropagation(); openTrailer(film.trailerKey); });
     }
     attachDrag(card);
+    watchPreview(card.querySelector(".preview"));
     return card;
   }
+
+  // The preview stays invisible until YouTube reports that the video plays (state 1).
+  // It hides again when it pauses or ends (state 0, 2) so no player icons flash up.
+  function watchPreview(frame) {
+    if (!frame) return;
+    frame.addEventListener("load", () => {
+      const send = msg => { try { frame.contentWindow.postMessage(JSON.stringify(msg), "https://www.youtube.com"); } catch (e) { /* ignore */ } };
+      send({ event: "listening", id: 1, channel: "widget" });
+      send({ event: "command", func: "addEventListener", args: ["onStateChange"], id: 1, channel: "widget" });
+    });
+    // If no message ever arrives (API blocked), show the preview anyway after a while.
+    setTimeout(() => { if (frame.isConnected && !frame.dataset.seen) frame.classList.add("live"); }, PREVIEW_SHOW_FALLBACK_MS);
+  }
+
+  // Sends a command to the YouTube player inside a preview iframe.
+  function previewCommand(frame, func) {
+    try {
+      frame.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: [] }), "https://www.youtube.com");
+    } catch (e) { /* ignore */ }
+  }
+
+  function topPreview() {
+    return $("stack").querySelector('.card[data-top="1"] .preview');
+  }
+
+  // Applies the sound choice to the playing top preview.
+  function applySound() {
+    const frame = topPreview();
+    if (!frame || !frame.dataset.seen) return;
+    previewCommand(frame, soundOn && userTouched ? "unMute" : "mute");
+  }
+
+  window.addEventListener("message", e => {
+    if (e.origin !== "https://www.youtube.com") return;
+    let data;
+    try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+    if (!data) return;
+    const state = data.event === "onStateChange" ? data.info
+      : data.event === "infoDelivery" && data.info && "playerState" in data.info ? data.info.playerState : null;
+    if (state === null) return;
+    const frame = [...document.querySelectorAll(".card .preview")].find(f => f.contentWindow === e.source);
+    if (!frame) return;
+    frame.dataset.seen = "1";
+    if (state === 1) {
+      frame.classList.add("live");
+      if (soundOn && userTouched && frame === topPreview()) previewCommand(frame, "unMute");
+    } else if (state === 0 || state === 2 || state === -1) frame.classList.remove("live");
+  });
 
   function showEmpty() {
     const hiddenByFilter = allFilms.length > 0 && films.length === 0;
@@ -868,7 +976,10 @@
       fadeTimer = setTimeout(() => top.classList.add("clear"), INFO_FADE_MS);
     }
   }
-  $("screen").addEventListener("pointerdown", wakeInfo);
+  $("screen").addEventListener("pointerdown", () => {
+    if (!userTouched) { userTouched = true; applySound(); }
+    wakeInfo();
+  });
   $("screen").addEventListener("pointermove", wakeInfo);
 
   function render() {
@@ -1009,6 +1120,8 @@
   function openTrailer(key) {
     if (!key) return;
     clearTimeout(sheetTimer);
+    const frame = topPreview();
+    if (frame) previewCommand(frame, "mute"); // the sheet has its own sound
     $("frameWrap").innerHTML =
       `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(key)}?autoplay=1&playsinline=1" ` +
       `allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
@@ -1019,6 +1132,7 @@
   function closeTrailer() {
     $("sheet").classList.remove("show");
     $("backdrop").classList.remove("show");
+    applySound();
     // Remove the iframe after the slide-out animation so the video stops.
     sheetTimer = setTimeout(() => { $("frameWrap").innerHTML = ""; }, 450);
   }
