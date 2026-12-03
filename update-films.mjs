@@ -26,7 +26,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
 const REGION = "BE";
-const PAGES = { all: 25, free: 10, provider: 8, genre: 5 };
+const PAGES = { all: 25, free: 10, provider: 8, genre: 5, dutch: 12 };
 // Extra titles per genre so that moods such as romance or horror have enough to show.
 const GENRES = {
   movie: [10749, 27, 35, 99, 10751, 16, 53, 9648, 878, 18],
@@ -190,12 +190,14 @@ async function collect(type, max, cinemaSet) {
   for (const id of Object.values(BE_PROVIDERS)) {
     idLists.push(await listIds(type, `/discover/${type}`, { ...base, "vote_count.gte": 10, with_watch_providers: id }, PAGES.provider));
   }
+  // Dutch-language titles (Flikken, F.C. De Kampioenen, Thuis…): few votes, so they would never make the popularity lists.
+  idLists.push(await listIds(type, `/discover/${type}`, { ...base, "vote_count.gte": 3, with_original_language: "nl" }, PAGES.dutch));
   if (type === "movie") idLists.push(await listIds(type, "/movie/now_playing", { region: REGION }, CINEMA_PAGES));
   const ids = [...new Set(idLists.flat())];
   console.log(`${type}: ${ids.length} candidates, fetching details…`);
 
   const fetchDetails = id =>
-    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" }).catch(() => null);
+    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null,nl", append_to_response: "videos,watch/providers" }).catch(() => null);
   let details = await mapLimit(ids, fetchDetails);
   if (type === "movie") {
     // Sagas: add the other released parts of every collection (they only stay if a Belgian service has them).
@@ -221,6 +223,7 @@ async function collect(type, max, cinemaSet) {
   const bySaga = new Map();
   for (const t of sorted) if (t.collection) bySaga.set(t.collection.id, [...(bySaga.get(t.collection.id) || []), t]);
   for (const parts of bySaga.values()) if (parts.length >= MIN_SAGA) parts.forEach(t => keep.add(t));
+  sorted.filter(t => t.lang === "nl").forEach(t => keep.add(t)); // Dutch-language titles always stay
   return sorted.filter(t => keep.has(t));
 }
 
