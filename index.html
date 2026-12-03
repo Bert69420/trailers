@@ -181,6 +181,9 @@
     pointer-events: none;
   }
   .card .info { position: relative; padding: 22px; pointer-events: none; }
+  /* While the trailer plays, title and shade fade out so the subtitles are readable. */
+  .card .info, .card .shade { transition: opacity 0.6s ease; }
+  .card.clear .info, .card.clear .shade { opacity: 0; }
   .card .genre { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8; margin-bottom: 6px; font-variant: small-caps; }
   .card h2 { font-size: 32px; font-weight: 800; line-height: 1.05; letter-spacing: -0.5px; margin-bottom: 6px; }
   .card .meta { font-size: 15px; opacity: 0.8; margin-bottom: 12px; }
@@ -552,6 +555,8 @@
    *  SWIPE_THRESHOLD        Drag distance (px) needed to count as a like / pass.
    *  SWIPE_MS               Duration of the card fly-out animation.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
+   *  INFO_FADE_MS           Idle time (no touch) before title and shade fade away so the
+   *                         trailer subtitles are readable. Any touch brings them back.
    *  SNAPSHOT_URL           films.json: a saved list of films (made by update-films.mjs) so
    *                         visitors do not need a key. It has an expiry date; once that has
    *                         passed the app ignores it and asks for a TMDB key instead.
@@ -569,6 +574,7 @@
   const SWIPE_THRESHOLD = 110;
   const SWIPE_MS = 380;
   const VISIBLE_CARDS = 3;
+  const INFO_FADE_MS = 3000;
   const SNAPSHOT_URL = "films.json";
 
   const SAMPLE_FILMS = [
@@ -797,7 +803,7 @@
   function previewHtml(key) {
     const k = encodeURIComponent(key);
     const src = `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}` +
-      `&start=${PREVIEW_START}&end=${PREVIEW_END}&playsinline=1&modestbranding=1&rel=0&disablekb=1`;
+      `&start=${PREVIEW_START}&end=${PREVIEW_END}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1`;
     return `<iframe class="preview" src="${src}" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>`;
   }
 
@@ -850,7 +856,23 @@
     $("empty").classList.add("show");
   }
 
+  // Title fade: after INFO_FADE_MS without touching anything, the top card's title and
+  // shade fade out (only while a trailer preview plays). Any touch shows them again.
+  let fadeTimer = null;
+  function wakeInfo() {
+    clearTimeout(fadeTimer);
+    const top = $("stack").querySelector('.card[data-top="1"]');
+    if (!top) return;
+    top.classList.remove("clear");
+    if (top.querySelector(".preview")) {
+      fadeTimer = setTimeout(() => top.classList.add("clear"), INFO_FADE_MS);
+    }
+  }
+  $("screen").addEventListener("pointerdown", wakeInfo);
+  $("screen").addEventListener("pointermove", wakeInfo);
+
   function render() {
+    clearTimeout(fadeTimer);
     $("stack").querySelectorAll(".card").forEach(c => c.remove());
     if (index >= films.length) {
       if (allFilms.length) showEmpty();
@@ -861,6 +883,7 @@
     films.slice(index, index + VISIBLE_CARDS).forEach((film, depth) => {
       $("stack").insertBefore(makeCard(film, depth), $("empty"));
     });
+    wakeInfo();
   }
 
   // ---------- Dragging ----------
