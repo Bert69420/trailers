@@ -117,7 +117,15 @@
     z-index: 10;
   }
   .header h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.8px; }
-  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .filters {
+    position: absolute;
+    top: 104px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
   .pill {
     display: inline-flex;
     align-items: center;
@@ -130,12 +138,12 @@
     color: var(--accent);
   }
   button.pill { cursor: pointer; color: var(--text); }
-  button.pill[aria-pressed="true"] { background: var(--accent); }
+  button.pill[aria-pressed="true"], button.pill.active { background: var(--accent); }
 
   /* ---------- Card stack ---------- */
   .stack {
     position: absolute;
-    top: 130px;
+    top: 148px;
     left: 16px;
     right: 16px;
     bottom: 196px;
@@ -184,6 +192,7 @@
     backdrop-filter: blur(8px);
   }
   .chip.muted { opacity: 0.65; }
+  .chip.has { background: var(--accent); }
 
   .cinema-badge {
     position: absolute;
@@ -393,6 +402,30 @@
   .sheet iframe { width: 100%; height: 100%; border: 0; display: block; }
   .sheet .btn { margin-top: 14px; background: var(--surface); }
 
+  /* ---------- Subscriptions sheet ---------- */
+  .sheet h3 { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+  .sheet .hint { font-size: 13px; color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
+  .subs-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    max-height: 340px;
+    overflow-y: auto;
+  }
+  .subs-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #2c2c2e;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  .subs-item input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  .subs-item small { color: var(--muted); font-weight: 500; margin-left: auto; }
+  .sheet-actions { display: flex; gap: 10px; }
+  .sheet-actions .btn { flex: 1; }
+  .sheet-actions .btn.primary { background: var(--accent); }
+
   /* ---------- Real phone: fill the screen, no device frame ---------- */
   @media (max-width: 500px) {
     body { display: block; padding: 0; background: var(--bg); min-height: 100vh; }
@@ -402,7 +435,8 @@
     .island, .statusbar, .home-indicator { display: none; }
 
     .header { top: calc(var(--safe-top) + 16px); }
-    .stack { top: calc(var(--safe-top) + 78px); bottom: calc(var(--safe-bottom) + 170px); }
+    .filters { top: calc(var(--safe-top) + 62px); }
+    .stack { top: calc(var(--safe-top) + 106px); bottom: calc(var(--safe-bottom) + 170px); }
     .controls { bottom: calc(var(--safe-bottom) + 70px); }
     .footnote { bottom: calc(var(--safe-bottom) + 10px); }
     .setup { padding: calc(var(--safe-top) + 70px) 30px calc(var(--safe-bottom) + 70px); overflow-y: auto; }
@@ -443,10 +477,12 @@
     <!-- Discover -->
     <div class="header">
       <h1>Discover</h1>
-      <div class="header-actions">
-        <button class="pill" id="cinemaToggle" type="button" aria-pressed="false">Alles</button>
-        <div class="pill" aria-label="Matches">♥ <span id="matchCount">0</span></div>
-      </div>
+      <div class="pill" aria-label="Matches">♥ <span id="matchCount">0</span></div>
+    </div>
+
+    <div class="filters">
+      <button class="pill" id="cinemaToggle" type="button" aria-pressed="false">Alles</button>
+      <button class="pill" id="subsBtn" type="button">Mijn abo's</button>
     </div>
 
     <div class="stack" id="stack">
@@ -486,6 +522,19 @@
       <button class="btn" id="trailerClose" type="button">Done</button>
     </div>
 
+    <!-- Subscriptions sheet -->
+    <div class="sheet-backdrop" id="subsBackdrop"></div>
+    <div class="sheet" id="subsSheet">
+      <div class="grabber"></div>
+      <h3>Mijn abonnementen</h3>
+      <p class="hint">Kies je diensten. Je ziet dan enkel films die je daar kunt kijken. Niets gekozen = alle films.</p>
+      <div class="subs-list" id="subsList"></div>
+      <div class="sheet-actions">
+        <button class="btn" id="subsClear" type="button">Wis alles</button>
+        <button class="btn primary" id="subsDone" type="button">Klaar</button>
+      </div>
+    </div>
+
     <div class="home-indicator"></div>
   </div>
 </div>
@@ -495,6 +544,7 @@
    * Constants
    *  TMDB_BASE / TMDB_IMG   TMDB v3 API root and poster base URL (w780 size).
    *  STORAGE_KEY            localStorage name for the optional remembered API key.
+   *  SUBS_KEY               localStorage name for the streaming services the user picked.
    *  REGION                 Country used for "in cinemas" and streaming services.
    *  CANDIDATES             How many popular films (with poster) we look at.
    *  MAX_FILMS              Maximum number of films with a trailer we keep.
@@ -510,6 +560,7 @@
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const STORAGE_KEY = "trailers_tmdb_key";
+  const SUBS_KEY = "trailers_my_services";
   const REGION = "BE";
   const CANDIDATES = 20;
   const MAX_FILMS = 12;
@@ -535,6 +586,8 @@
   let matches = 0;
   let busy = false;      // true while a swipe animation runs
   let homeOnly = false;  // cinema toggle: false = "Alles", true = "Thuis"
+  let mySubs = new Set(readSubs()); // streaming services the user has (empty = no filter)
+  let subsDirty = false; // subscriptions changed while the sheet was open
   let sheetTimer = null;
 
   // ---------- Clock ----------
@@ -551,7 +604,10 @@
 
   function chipsHtml(services) {
     if (!services || !services.length) return '<span class="chip muted">Not streaming in BE</span>';
-    return services.slice(0, 3).map(s => `<span class="chip">${esc(s)}</span>`).join("");
+    // Services the user has come first and are highlighted.
+    const sorted = [...services].sort((a, b) => mySubs.has(b) - mySubs.has(a));
+    return sorted.slice(0, 5)
+      .map(s => `<span class="chip${mySubs.has(s) ? " has" : ""}">${esc(s)}</span>`).join("");
   }
 
   // localStorage can throw (private mode, blocked storage): always guard it.
@@ -563,6 +619,15 @@
   }
   function forgetKey() {
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+  }
+  function readSubs() {
+    try {
+      const list = JSON.parse(localStorage.getItem(SUBS_KEY) || "[]");
+      return Array.isArray(list) ? list.filter(x => typeof x === "string") : [];
+    } catch (e) { return []; }
+  }
+  function saveSubs() {
+    try { localStorage.setItem(SUBS_KEY, JSON.stringify([...mySubs])); } catch (e) { /* ignore */ }
   }
 
   // ---------- TMDB ----------
@@ -701,12 +766,25 @@
     loadLive(saved);
   })();
 
-  // ---------- Cinema toggle ----------
+  // ---------- Filters ----------
+  // "Thuis" hides films that are in cinemas; "Mijn abo's" keeps films on a chosen service.
+  function passesFilters(film) {
+    if (homeOnly && film.inCinema) return false;
+    if (mySubs.size && !film.services.some(s => mySubs.has(s))) return false;
+    return true;
+  }
+
   function applyFilter() {
-    films = homeOnly ? allFilms.filter(f => !f.inCinema) : allFilms.slice();
+    films = allFilms.filter(passesFilters);
     index = 0;
     render();
   }
+
+  function updateSubsButton() {
+    $("subsBtn").textContent = mySubs.size ? `Mijn abo's · ${mySubs.size}` : "Mijn abo's";
+    $("subsBtn").classList.toggle("active", mySubs.size > 0);
+  }
+  updateSubsButton();
 
   $("cinemaToggle").addEventListener("click", () => {
     homeOnly = !homeOnly;
@@ -742,7 +820,8 @@
   function makeCard(film, depth) {
     const card = document.createElement("div");
     card.className = "card";
-    card.style.background = film.poster ? `url("${film.poster}") center / cover no-repeat` : film.c;
+    // Solid #222 under the poster so cards behind never show through while it loads.
+    card.style.background = film.poster ? `#222 url("${film.poster}") center / cover no-repeat` : film.c;
     card.style.zIndex = 10 - depth;
     card.innerHTML = cardHtml(film, depth === 0);
 
@@ -763,10 +842,10 @@
   }
 
   function showEmpty() {
-    const hiddenByFilter = homeOnly && allFilms.length > 0 && films.length === 0;
+    const hiddenByFilter = allFilms.length > 0 && films.length === 0;
     $("emptyTitle").textContent = hiddenByFilter ? "No films to show" : "That's all for now";
     $("emptyText").textContent = hiddenByFilter
-      ? "All films are in cinemas. Switch back to “Alles”."
+      ? "No film matches your filters. Change “Alles / Thuis” or “Mijn abo's”."
       : "Reload the app to load more films.";
     $("empty").classList.add("show");
   }
@@ -858,6 +937,50 @@
     $("match").classList.add("show");
   }
   $("matchClose").addEventListener("click", () => $("match").classList.remove("show"));
+
+  // ---------- Subscriptions sheet ----------
+  // Lists every streaming service that occurs in the loaded films, most films first.
+  function renderSubsList() {
+    const counts = new Map();
+    allFilms.forEach(f => f.services.forEach(s => counts.set(s, (counts.get(s) || 0) + 1)));
+    const names = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
+    $("subsList").innerHTML = names.length
+      ? names.map(n => `<label class="subs-item"><input type="checkbox" value="${esc(n)}"${mySubs.has(n) ? " checked" : ""}>` +
+          `<span>${esc(n)}</span><small>${counts.get(n)}</small></label>`).join("")
+      : '<p class="hint">Geen streamingdiensten gevonden in deze films.</p>';
+  }
+
+  function openSubs() {
+    renderSubsList();
+    subsDirty = false;
+    $("subsBackdrop").classList.add("show");
+    $("subsSheet").classList.add("show");
+  }
+
+  function closeSubs() {
+    $("subsBackdrop").classList.remove("show");
+    $("subsSheet").classList.remove("show");
+    if (subsDirty) { subsDirty = false; applyFilter(); }
+  }
+
+  $("subsBtn").addEventListener("click", openSubs);
+  $("subsDone").addEventListener("click", closeSubs);
+  $("subsBackdrop").addEventListener("click", closeSubs);
+  $("subsList").addEventListener("change", e => {
+    const box = e.target.closest("input[type=checkbox]");
+    if (!box) return;
+    if (box.checked) mySubs.add(box.value); else mySubs.delete(box.value);
+    saveSubs();
+    updateSubsButton();
+    subsDirty = true;
+  });
+  $("subsClear").addEventListener("click", () => {
+    mySubs.clear();
+    saveSubs();
+    updateSubsButton();
+    renderSubsList();
+    subsDirty = true;
+  });
 
   // ---------- Trailer sheet ----------
   function openTrailer(key) {
