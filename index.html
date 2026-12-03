@@ -207,6 +207,8 @@
   .round.nope { color: var(--nope); }
   .round.like { color: var(--like); }
   .round.small { width: 44px; height: 44px; font-size: 18px; }
+  .round.cc { font: 800 14px var(--font); color: #fff; }
+  .round.cc.on { background: var(--accent); }
 
   /* ---------- Tab bar ---------- */
   .tabbar {
@@ -434,6 +436,7 @@
       <div class="controls">
         <button class="round nope" id="btnNope" type="button" aria-label="Pass">✕</button>
         <button class="round small" id="btnSound" type="button" aria-label="Geluid">🔊</button>
+        <button class="round small cc" id="btnZoom" type="button" aria-label="Hele trailer tonen">CC</button>
         <button class="round like" id="btnLike" type="button" aria-label="Like">♥</button>
       </div>
     </section>
@@ -547,7 +550,7 @@
    *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
    * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
-  const APP_VERSION = "7 (2026-12-03)";
+  const APP_VERSION = "8 (2026-12-03)";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -613,7 +616,7 @@
       onlyMine: false,     // show only titles on my services
       hideCinema: false,   // hide films that are in cinemas
       sound: true, preview: true,
-      fitVideo: true,      // show the whole trailer width so subtitles are never cut off
+      zoomVideo: true,     // trailer fills the whole card (sides are cut off); off = whole trailer, subtitles fit
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
@@ -855,6 +858,7 @@
     renderMoods();
     updateMineButton();
     updateSoundButton();
+    updateZoomButton();
     updateBadge();
     applyFilter();
   }
@@ -1015,7 +1019,7 @@
     // Solid #222 under the poster so cards behind never show through while it loads.
     card.style.background = `#222 url("${f.poster}") center / cover no-repeat`;
     card.style.zIndex = 10 - depth;
-    card.classList.toggle("fit", state.fitVideo);
+    card.classList.toggle("fit", !state.zoomVideo);
     card.innerHTML = cardHtml(f, depth === 0);
 
     if (depth > 0) {
@@ -1153,6 +1157,18 @@
       frame.classList.remove("live");
       if (playerState === 0) { previewCommand(frame, "seekTo", [PREVIEW_START, true]); previewCommand(frame, "playVideo"); } // loop
     }
+  });
+
+  // CC button: switches between a full-screen trailer and the whole trailer (subtitles fit).
+  function updateZoomButton() {
+    $("btnZoom").classList.toggle("on", !state.zoomVideo);
+    $("btnZoom").setAttribute("aria-label", state.zoomVideo ? "Hele trailer tonen (ondertitels passen)" : "Trailer op heel het scherm");
+    $("stack").querySelectorAll(".card").forEach(c => c.classList.toggle("fit", !state.zoomVideo));
+  }
+  $("btnZoom").addEventListener("click", () => {
+    state.zoomVideo = !state.zoomVideo;
+    saveState();
+    updateZoomButton();
   });
 
   function updateSoundButton() {
@@ -1343,7 +1359,7 @@
       <div class="group-title">Weergave</div>
       <div class="group">
         ${switchRow("preview", "Trailer op de kaart", "Speelt de trailer meteen af. Zet uit voor enkel de poster (en geen reclame van YouTube).")}
-        ${switchRow("fitVideo", "Hele trailer in beeld", "Zo vallen ondertitels nooit buiten het scherm. Uit: de trailer vult de hele kaart en de zijkanten worden afgesneden.")}
+        ${switchRow("zoomVideo", "Trailer vult het scherm", "Aan: vol beeld, de zijkanten worden afgesneden. Uit: de hele trailer, zodat ondertitels passen. Je kunt ook wisselen met de CC-knop op de kaart.")}
         ${switchRow("sound", "Geluid", "Aan na je eerste tik op het scherm.")}
         ${switchRow("hideCinema", "Verberg films in de cinema", "Voor wie thuis kijkt.")}
       </div>
@@ -1397,7 +1413,8 @@
     saveState();
     if (pref === "onlyMine") updateMineButton();
     if (pref === "sound") updateSoundButton();
-    if (["onlyMine", "hideCinema", "showSeen", "preview", "fitVideo"].includes(pref)) filterDirty = true;
+    if (pref === "zoomVideo") updateZoomButton();
+    if (["onlyMine", "hideCinema", "showSeen", "preview"].includes(pref)) filterDirty = true;
   });
 
   // ---------- Tabs ----------
