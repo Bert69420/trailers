@@ -23,7 +23,7 @@ Dit duurt ongeveer 10 minuten. Het token staat nooit in een bestand.
 ## Als er iets misgaat
 | Probleem | Wat te doen |
 | --- | --- |
-| App toont "De lijst wordt vernieuwd" | `films.json` is verlopen. Start de workflow handmatig, of bouw lokaal. |
+| App vraagt om een TMDB-sleutel | `films.json` is verlopen. Start de workflow handmatig, of bouw lokaal. |
 | Workflow faalt | Kijk in Actions naar de fout. Meestal een ongeldig of verlopen token: vervang de secret `TMDB_TOKEN`. De oude lijst blijft staan tot hij verloopt. |
 | Een trailer speelt niet af | Normaal: sommige video's zijn in België geblokkeerd. Oplossing op termijn: YouTube Data API-sleutel (zie TODO). |
 | Geen cijfers in GoatCounter | Een adblocker blokkeert het script, of de pagina draait op localhost (die telt niet mee). |

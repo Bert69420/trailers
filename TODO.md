@@ -14,7 +14,8 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [ ] Oude repo `Bert69420/Belbord` verwijderen (Settings > Danger zone), samen met de Routines en koude mails die erop draaien.
 
 ## Keuzes die nog open staan
-- [ ] Accounts komen er (besloten). Nog te kiezen: optioneel of verplicht, en de dienst (voorstel: Supabase, EU-regio, inloggen met e-maillink).
+- [ ] Accounts: optioneel of verplicht, en met welke dienst (bijv. Supabase)? Nu is er bewust geen account. Pas nodig als gebruikers hun lijst op meer toestellen willen of meldingen willen.
+- [ ] Eigen TMDB-sleutel in de app laten staan of verwijderen (weinig nut nu de lijst automatisch vernieuwt; bewaart een sleutel onversleuteld in de browser).
 - [ ] GoatCounter-script vervangen door een beeldpixel (geen externe code in de app).
 - [ ] GitHub Actions in de workflow vastzetten op een commitcode in plaats van een versienummer.
 - [ ] TMDB-voorwaarden controleren voordat er ooit geld wordt verdiend met de app.
@@ -36,7 +37,6 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - "Nieuw" bij films werkt pas na de eerste wekelijkse update (nulpunt is 3 december 2026).
 
 ## Gedaan
-- [x] Eigen TMDB-sleutel uit de app verwijderd (de lijst komt alleen nog uit `films.json`; een oude opgeslagen sleutel wordt gewist).
 - [x] Nieuwe YouTube-speler: één vaste speler, volledig scherm voor NL/EN, venster met ondertitels voor andere talen.
 - [x] Lijst van 1978 titels met sagas, klassiekers, decennia en "Nieuw"; overzichtelijk filtervenster met teller.
 - [x] Streaminglogo's boven de knoppen, meerdere genres tegelijk, uitleg bij het eerste bezoek.

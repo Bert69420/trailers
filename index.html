@@ -379,15 +379,21 @@
   .empty-note { text-align: center; color: var(--muted); padding: 60px 30px; line-height: 1.5; }
   .empty-note b { display: block; color: var(--text); font-size: 20px; margin-bottom: 6px; }
 
-  /* ---------- Message screen (only when the film list cannot be loaded) ---------- */
+  /* ---------- Setup (only without film list) ---------- */
   .setup { position: absolute; inset: 0; background: var(--bg); z-index: 30; padding: 130px 30px 90px; display: none; flex-direction: column; gap: 14px; overflow-y: auto; }
   .setup.show { display: flex; }
   .setup h2 { font-size: 34px; font-weight: 800; letter-spacing: -0.8px; }
   .setup p { font-size: 15px; color: var(--muted); line-height: 1.45; }
+  .field { width: 100%; padding: 15px 16px; border-radius: 14px; border: 1px solid #2c2c2e; background: var(--surface); color: var(--text); font: 15px ui-monospace, Menlo, Consolas, monospace; outline: none; }
+  .field:focus { border-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
   .btn { width: 100%; padding: 16px; border-radius: 16px; border: none; font: 700 17px var(--font); cursor: pointer; background: var(--accent); color: #fff; transition: opacity 0.2s; }
   .btn.ghost { background: var(--surface-2); }
   .btn.danger { background: var(--surface-2); color: var(--nope); }
   .btn:disabled { opacity: 0.5; cursor: default; }
+  .error { color: var(--nope); font-size: 14px; min-height: 20px; }
+  .status { color: var(--muted); font-size: 14px; min-height: 20px; }
 
   /* ---------- Match overlay ---------- */
   .match {
@@ -553,11 +559,15 @@
       </button>
     </nav>
 
-    <!-- Shown only when the film list cannot be loaded -->
+    <!-- Setup (shown only when there is no valid films.json) -->
     <div class="setup" id="setup">
       <h2>Trailers</h2>
-      <p id="setupText"></p>
-      <button class="btn" id="retryLoad" type="button">Opnieuw proberen</button>
+      <p>Swipe films en series, bekijk de trailer en zie waar je ze in België kunt kijken. Plak je eigen gratis TMDB API-sleutel om te starten.</p>
+      <input class="field" id="apiKey" type="password" placeholder="TMDB API-sleutel" autocomplete="off" spellcheck="false">
+      <label class="check"><input type="checkbox" id="remember"> Onthoud mijn sleutel op dit toestel</label>
+      <button class="btn" id="loadLive" type="button">Start met swipen</button>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="error" id="error" role="alert"></div>
     </div>
 
     <!-- Match -->
@@ -632,9 +642,11 @@
   /*
    * Constants
    *  APP_VERSION            Shown in Instellingen, so you can see which version you have.
-   *  TMDB_LOGO              Base URL of the streaming-service logos (w92 size).
+   *  TMDB_BASE / TMDB_IMG   TMDB v3 API root and poster base URL (w780 size). Logo size is w92.
+   *  STORAGE_KEY            localStorage name for the optional remembered TMDB key.
    *  STATE_KEY              localStorage name for everything the app remembers on this device
    *                         (services, settings, taste, seen titles, matches). Nothing leaves the device except the optional anonymous counts (GOATCOUNTER).
+   *  REGION                 Country used for "in cinemas" and streaming services.
    *  PREVIEW_START          Second of the trailer where the preview starts (and starts over when it ends).
    *  FAIL_FIRST_MS / FAIL_MS  The trailer is still not playing after this long: try the backup trailer. The first
    *                         one gets longer (YouTube starts cold), later ones are normally ready in about a second.
@@ -645,8 +657,9 @@
    *  TASTE_STRENGTH / SURPRISE  How much your taste counts in the order, against random variety.
    *                         Raise TASTE_STRENGTH for more of what you like, raise SURPRISE for more variety.
    *  SNAPSHOT_URL           films.json: saved list of films and series (made by update-films.mjs).
-   *                         It has an expiry date; after that the app asks to try again later.
-   * No TMDB key is used in the browser: the list is built by update-films.mjs.
+   *                         It has an expiry date; after that the app asks for a TMDB key instead.
+   *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
+   * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
   // Languages you understand: for these titles the trailer fills the whole screen and the subtitles are off.
   // Other titles get the 16:9 window with a slight zoom and subtitles. "xx" = no spoken language.
@@ -655,13 +668,17 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "26 (2026-12-03)";
+  const APP_VERSION = "25 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
   const GOATCOUNTER = "trailers";
+  const TMDB_BASE = "https://api.themoviedb.org/3";
+  const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
+  const STORAGE_KEY = "trailers_tmdb_key";
   const STATE_KEY = "trailers_state_v1";
+  const REGION = "BE";
   const PREVIEW_START = 0;
   const FAIL_FIRST_MS = 12000;
   const FAIL_MS = 4000;
@@ -705,6 +722,11 @@
   };
 
   const SNAPSHOT_URL = "films.json";
+  const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
+
+  // TMDB calls Streamz "Telenet"; show the name people know.
+  const PROVIDER_ALIAS = { "Telenet": "Streamz" };
+  const aliased = p => ({ ...p, provider_name: PROVIDER_ALIAS[p.provider_name] || p.provider_name });
 
   const GENRE_NL = {
     "Action": "Actie", "Adventure": "Avontuur", "Animation": "Animatie", "Comedy": "Komedie", "Crime": "Misdaad",
@@ -780,6 +802,9 @@
     state.seen = [...seen];
     try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
   }
+  function readSavedKey() { try { return localStorage.getItem(STORAGE_KEY); } catch (e) { return null; } }
+  function saveKey(key) { try { localStorage.setItem(STORAGE_KEY, key); } catch (e) { /* ignore */ } }
+  function forgetKey() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ } }
 
   let state = loadState();
   let seen = new Set(state.seen);
@@ -861,40 +886,150 @@
     return `<div class="logos${all.some(e => e.mine) ? " has-mine" : ""}">${tiles.join("")}</div>`;
   }
 
-  // ---------- Loading and failure screens ----------
-  function showSetup(text) {
-    $("setupText").textContent = text;
-    $("setup").classList.add("show");
+  // ---------- TMDB (own key, only used without a valid films.json) ----------
+  class TmdbError extends Error { constructor(message, status) { super(message); this.status = status; } }
+
+  async function tmdb(path, key, params = {}) {
+    const url = new URL(TMDB_BASE + path);
+    url.searchParams.set("api_key", key);
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    let res;
+    try { res = await fetch(url.toString()); }
+    catch (e) { throw new TmdbError("Kon TMDB niet bereiken. Controleer je verbinding en probeer opnieuw.", 0); }
+    if (res.status === 401) throw new TmdbError("TMDB accepteerde deze sleutel niet.", 401);
+    if (!res.ok) throw new TmdbError(`TMDB-fout ${res.status} bij ${path}`, res.status);
+    return res.json();
   }
-  $("retryLoad").addEventListener("click", () => location.reload());
+
+  // Trailer keys, best first (official trailer, trailer, official teaser, teaser). The first is
+  // played, the others are backups in case YouTube refuses to play it here.
+  const NOT_A_TRAILER = /\b(fan[- ]?(made|edit)?|edit|reaction|parody|review|breakdown|explained|concept|recap|spoof)\b/i;
+  function pickTrailerKeys(videos) {
+    const rank = v => (v.type === "Trailer" ? 0 : 2) + (v.official === true ? 0 : 1);
+    return (videos?.results || [])
+      .filter(v => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser") && !NOT_A_TRAILER.test(v.name || ""))
+      .sort((a, b) => rank(a) - rank(b))
+      .map(v => v.key)
+      .filter((k, i, all) => all.indexOf(k) === i)
+      .slice(0, 3);
+  }
+  const GENRE_SPLIT = { "Action & Adventure": ["Action", "Adventure"], "Sci-Fi & Fantasy": ["Science Fiction", "Fantasy"], "War & Politics": ["War"] };
+  function genreNames(genres) {
+    const names = [];
+    for (const g of genres || []) for (const n of GENRE_SPLIT[g.name] || [g.name]) if (!names.includes(n)) names.push(n);
+    return names.slice(0, 3);
+  }
+
+  // Same shape as the titles in films.json (see update-films.mjs).
+  function buildTitle(type, d, cinemaSet, catalogue) {
+    const be = d["watch/providers"]?.results?.[REGION] || {};
+    const flat = (be.flatrate || []).map(aliased);
+    const freeish = [...(be.free || []), ...(be.ads || [])].map(aliased);
+    [...flat, ...freeish].forEach(p => { catalogue[p.provider_name] ||= { logo: p.logo_path || null, free: FREE_SERVICES.has(p.provider_name) }; });
+    const free = [...new Set([...flat, ...freeish].map(p => p.provider_name).filter(n => FREE_SERVICES.has(n)))];
+    return {
+      type, id: d.id,
+      title: type === "movie" ? d.title : d.name,
+      genres: genreNames(d.genres),
+      year: ((type === "movie" ? d.release_date : d.first_air_date) || "").slice(0, 4),
+      poster: TMDB_IMG + d.poster_path,
+      trailerKeys: pickTrailerKeys(d.videos),
+      services: flat.map(p => p.provider_name).filter(n => !free.includes(n)),
+      free,
+      inCinema: type === "movie" && cinemaSet.has(d.id),
+      rating: Math.round((d.vote_average || 0) * 10) / 10,
+      runtime: (type === "movie" ? d.runtime : (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime)) || null,
+      seasons: type === "tv" ? d.number_of_seasons || null : null
+    };
+  }
+
+  async function fetchLive(key) {
+    const [movies, shows, nowPlaying] = await Promise.all([
+      tmdb("/movie/popular", key, { language: "en-US", page: 1 }),
+      tmdb("/tv/popular", key, { language: "en-US", page: 1 }),
+      tmdb("/movie/now_playing", key, { language: "en-US", region: REGION, page: 1 })
+    ]);
+    const cinemaSet = new Set(nowPlaying.results.map(m => m.id));
+    const picks = [
+      ...movies.results.filter(m => m.poster_path).slice(0, 20).map(m => ["movie", m.id]),
+      ...shows.results.filter(m => m.poster_path).slice(0, 20).map(m => ["tv", m.id])
+    ];
+    setStatus("Trailers en beschikbaarheid ophalen…");
+    const catalogue = {};
+    const loaded = await Promise.all(picks.map(async ([type, id]) => {
+      try {
+        const d = await tmdb(`/${type}/${id}`, key, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" });
+        return buildTitle(type, d, cinemaSet, catalogue);
+      } catch (e) {
+        if (e.status === 401) throw e; // wrong key: stop; any other single failure just skips this title
+        return null;
+      }
+    }));
+    return { list: loaded.filter(t => t && t.trailerKeys.length), catalogue };
+  }
+
+  // ---------- Setup screen ----------
+  function showSetup() { $("setup").classList.add("show"); }
   function showLoading() {
     $("emptyTitle").textContent = "Trailers laden…";
     $("emptyText").textContent = "";
     $("restartBtn").style.display = "none";
     $("empty").classList.add("show");
   }
+  function setStatus(text) { $("status").textContent = text; }
+  function setError(text) { $("error").textContent = text; }
+
+  async function loadLive(key) {
+    const btn = $("loadLive");
+    btn.disabled = true;
+    setError("");
+    setStatus("Populaire films en series laden…");
+    try {
+      const { list, catalogue } = await fetchLive(key);
+      if (!list.length) throw new TmdbError("Geen films met trailer gevonden.", 0);
+      if ($("remember").checked) saveKey(key); else forgetKey();
+      startApp(list, catalogue, null);
+    } catch (err) {
+      if (err.status === 401) forgetKey();
+      setStatus("");
+      setError(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("loadLive").addEventListener("click", () => {
+    const key = $("apiKey").value.trim();
+    if (!key) { setError("Plak eerst je TMDB-sleutel."); return; }
+    loadLive(key);
+  });
 
   // Use the saved list (films.json) as long as it has not expired.
-  const LOAD_FAILED = "De lijst met films en series kon niet worden geladen. Controleer je verbinding en probeer opnieuw.";
   async function loadSnapshot() {
     try {
       const res = await fetch(SNAPSHOT_URL, { cache: "no-store" });
-      if (!res.ok) { showSetup(LOAD_FAILED); return; }
+      if (!res.ok) { showSetup(); return; }
       const data = await res.json();
       const expires = new Date(data.expiresAt);
       if (!(expires > new Date())) {
-        showSetup("De lijst met films en series wordt vernieuwd. Probeer het binnenkort opnieuw.");
+        setError(`De gedeelde lijst is verlopen op ${expires.toLocaleDateString("nl-BE")}. Gebruik je eigen TMDB-sleutel om verder te swipen.`);
+        showSetup();
         return;
       }
-      if (!Array.isArray(data.films) || !data.films.length) { showSetup(LOAD_FAILED); return; }
+      if (!Array.isArray(data.films) || !data.films.length) { showSetup(); return; }
       startApp(data.films, data.providers || {}, { generatedAt: data.generatedAt, expiresAt: data.expiresAt });
-    } catch (e) { showSetup(LOAD_FAILED); }
+    } catch (e) { showSetup(); /* no snapshot (for example opened from file://): the key form shows */ }
   }
 
-  // Start: load the shared film list. (Older versions could remember a TMDB key on this device; remove it.)
-  try { localStorage.removeItem("trailers_tmdb_key"); } catch (e) { /* ignore */ }
-  showLoading();
-  loadSnapshot();
+  // Start: a key remembered on this computer wins, otherwise the shared film list.
+  (function autoStart() {
+    const saved = readSavedKey();
+    if (!saved) { showLoading(); loadSnapshot(); return; }
+    showSetup();
+    $("apiKey").value = saved;
+    $("remember").checked = true;
+    loadLive(saved);
+  })();
 
   function startApp(list, catalogue, info) {
     // Every title gets a fixed random number (variety) and a popularity rank (list order).
