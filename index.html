@@ -135,6 +135,16 @@
   .link-btn { border: none; background: none; color: var(--accent); font: 700 14px var(--font); padding: 6px 4px; cursor: pointer; }
   .link-btn[hidden] { display: none; }
   /* One row that scrolls sideways (sagas, years): many choices without a taller sheet */
+  .yearhead { display: flex; justify-content: space-between; align-items: baseline; }
+  .yearhead span { font-size: 14px; font-weight: 700; color: var(--accent); margin: 14px 4px 8px; }
+  .range { position: relative; height: 34px; margin: 0 6px 4px; }
+  .rtrack { position: absolute; left: 0; right: 0; top: 15px; height: 4px; border-radius: 2px; background: var(--surface-2); }
+  .rfill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .range input { position: absolute; left: -6px; top: 0; width: calc(100% + 12px); height: 34px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .range input::-webkit-slider-runnable-track { background: transparent; height: 34px; }
+  .range input::-moz-range-track { background: transparent; }
+  .range input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 28px; height: 28px; margin-top: 3px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.5); cursor: pointer; }
+  .range input::-moz-range-thumb { pointer-events: auto; width: 28px; height: 28px; border: none; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.5); cursor: pointer; }
   .hscroll { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; scrollbar-width: none; }
   .hscroll::-webkit-scrollbar { display: none; }
   .hscroll .gchip { flex: none; white-space: nowrap; }
@@ -652,8 +662,12 @@
       <div class="gchips" id="genres"></div>
       <h4>Nooit tonen</h4>
       <div class="gchips" id="excludes"></div>
-      <h4>Jaren</h4>
-      <div class="hscroll" id="decades"></div>
+      <div class="yearhead"><h4>Jaren</h4><span id="yearVal"></span></div>
+      <div class="range" id="yearRange">
+        <div class="rtrack"><div class="rfill" id="rFill"></div></div>
+        <input type="range" id="yFrom" step="1" aria-label="Van jaar">
+        <input type="range" id="yTo" step="1" aria-label="Tot jaar">
+      </div>
       <h4>Diensten</h4>
       <label class="mine-row" for="mineSwitch">
         <span>Alleen mijn diensten<small id="mineSub"></small></span>
@@ -712,7 +726,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "38 (2026-12-03)";
+  const APP_VERSION = "39 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -815,8 +829,6 @@
   // "New": added to the list in the last NEW_DAYS days, or a series with a season that just started.
   const NEW_DAYS = 14;
   const isNew = f => !!f.newSeason || (!!f.firstSeen && Date.now() - new Date(f.firstSeen).getTime() <= NEW_DAYS * 86400000);
-  const decadeOf = f => Math.max(1960, Math.floor(Number(f.year) / 10) * 10); // 1960 = "up to 69"
-  const decadeLabel = d => (d === 1960 ? "Tot 69" : `${String(d).slice(2)}s`);
 
   const $ = id => document.getElementById(id);
 
@@ -831,7 +843,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, sagaSeen: [], decade: null,
+      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, sagaSeen: [], yearFrom: null, yearTo: null,
       tourDone: false      // the first-time tour has been shown
     };
   }
@@ -843,6 +855,7 @@
         // Older versions kept one genre as text; now it is a list.
         if (!Array.isArray(saved.genres)) saved.genres = saved.genre && saved.genre !== "all" ? [saved.genre] : [];
         delete saved.genre;
+        delete saved.decade; // old decade buttons, replaced by the year slider
         if (!Array.isArray(saved.exclude)) saved.exclude = [];
         if (!saved.animeDefault) { saved.animeDefault = true; if (!saved.exclude.includes("anime")) saved.exclude.push("anime"); } // anime starts excluded; you can switch it back on
         if (!Array.isArray(saved.sagaSeen)) saved.sagaSeen = [];
@@ -1122,7 +1135,7 @@
     syncType();
     renderMoods();
     renderGenres(); renderExcludes();
-    renderDecades();
+    renderYears();
     updateMineButton();
     updateSoundButton();
     updateBadge();
@@ -1140,7 +1153,7 @@
     { target: () => document.querySelector(".controls"), title: "Swipe of tik",
       text: "Swipe naar rechts als je het wilt kijken, naar links als het niets voor jou is. Of gebruik de knoppen onderaan. Wat je leuk vindt, vind je terug onder Matches." },
     { target: () => $("filterBtn"), title: "Filters",
-      text: "Kies hier een stemming, genre of decennium, en zet bij “Nooit tonen” weg wat je niet wilt zien. Met “Alleen mijn diensten” zie je enkel wat op jouw streamingdiensten staat." },
+      text: "Kies hier een stemming, genre of periode, en zet bij “Nooit tonen” weg wat je niet wilt zien. Met “Alleen mijn diensten” zie je enkel wat op jouw streamingdiensten staat." },
     { target: () => document.querySelector('.tabbar [data-tab="settings"]'), title: "Jouw diensten",
       text: "Kies bij Instellingen waar je naar kijkt: Netflix, Streamz, Disney+ of andere abonnementen. Gratis diensten staan al aan.",
       next: "Kies mijn diensten" }
@@ -1208,7 +1221,8 @@
     if (state.hideCinema && f.inCinema) return false;
     if (!genreFits(f, state.genres)) return false;
     if (state.exclude.length && excluded(f)) return false;
-    if (state.decade !== null && decadeOf(f) !== state.decade) return false;
+    if (state.yearFrom !== null && Number(f.year) < state.yearFrom) return false;
+    if (state.yearTo !== null && Number(f.year) > state.yearTo) return false;
     if (!state.showSeen && seen.has(filmKey(f))) return false;
     if (state.onlyMine) {
       const mine = mySubs();
@@ -1343,29 +1357,48 @@
     filterDirty = true;
   });
 
-  // Years: one row that scrolls sideways. One choice at a time; tap again to clear.
-  function renderDecades() {
-    const count = {};
-    allFilms.filter(f => f.type === state.type && Number(f.year) > 0).forEach(f => { count[decadeOf(f)] = (count[decadeOf(f)] || 0) + 1; });
-    const list = Object.keys(count).map(Number).filter(d => count[d] >= GENRE_MIN).sort((a, b) => a - b);
-    if (!list.includes(state.decade)) state.decade = null;
-    $("decades").innerHTML = list.map(d =>
-      `<button type="button" class="gchip${d === state.decade ? " on" : ""}" data-decade="${d}">${decadeLabel(d)}</button>`).join("");
+  // Years: one slider with two handles ("1990 – heden"). Nothing is applied until the sheet closes.
+  let yearMin = 1950, yearMax = new Date().getFullYear();
+  const yearLabel = () => {
+    const from = state.yearFrom ?? yearMin, to = state.yearTo ?? yearMax;
+    if (state.yearFrom === null && state.yearTo === null) return "Alle jaren";
+    return `${from} – ${to >= yearMax ? "heden" : to}`;
+  };
+  function renderYears() {
+    const years = allFilms.filter(f => f.type === state.type && Number(f.year) > 0).map(f => Number(f.year));
+    yearMin = years.length ? Math.max(1900, Math.min(...years)) : 1950;
+    yearMax = years.length ? Math.max(...years, new Date().getFullYear()) : new Date().getFullYear();
+    if (state.yearFrom !== null && (state.yearFrom <= yearMin || state.yearFrom > yearMax)) state.yearFrom = null;
+    if (state.yearTo !== null && (state.yearTo >= yearMax || state.yearTo < yearMin)) state.yearTo = null;
+    for (const el of [$("yFrom"), $("yTo")]) { el.min = yearMin; el.max = yearMax; }
+    $("yFrom").value = state.yearFrom ?? yearMin;
+    $("yTo").value = state.yearTo ?? yearMax;
+    paintYears();
     updateFilterUi();
   }
-  $("decades").addEventListener("click", e => {
-    const b = e.target.closest(".gchip");
-    if (!b) return;
-    const d = Number(b.dataset.decade);
-    state.decade = state.decade === d ? null : d;
-    saveState();
-    renderDecades();
-    filterDirty = true;
-  });
+  function paintYears() {
+    const a = Number($("yFrom").value), b = Number($("yTo").value), span = Math.max(1, yearMax - yearMin);
+    $("rFill").style.left = `calc(8px + (100% - 16px) * ${(a - yearMin) / span})`;
+    $("rFill").style.right = `calc(8px + (100% - 16px) * ${(yearMax - b) / span})`;
+    $("yFrom").style.zIndex = a > yearMin + span / 2 ? 5 : 3; // keep the handle on top that can still move
+    $("yearVal").textContent = (a <= yearMin && b >= yearMax) ? "Alle jaren" : `${a} – ${b >= yearMax ? "heden" : b}`;
+  }
+  function onYearInput(e) {
+    let a = Number($("yFrom").value), b = Number($("yTo").value);
+    if (a > b) { if (e.target.id === "yFrom") a = b; else b = a; $("yFrom").value = a; $("yTo").value = b; }
+    state.yearFrom = a <= yearMin ? null : a;
+    state.yearTo = b >= yearMax ? null : b;
+    paintYears();
+  }
+  $("yFrom").addEventListener("input", onYearInput);
+  $("yTo").addEventListener("input", onYearInput);
+  const yearsDone = () => { saveState(); updateFilterUi(); filterDirty = true; };
+  $("yFrom").addEventListener("change", yearsDone);
+  $("yTo").addEventListener("change", yearsDone);
   $("fReset").addEventListener("click", () => {
-    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], sagaSeen: [], decade: null, onlyMine: true });
+    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], sagaSeen: [], yearFrom: null, yearTo: null, onlyMine: true });
     saveState();
-    renderMoods(); renderGenres(); renderExcludes(); renderDecades(); updateMineButton();
+    renderMoods(); renderGenres(); renderExcludes(); renderYears(); updateMineButton();
     filterDirty = true;
   });
 
@@ -1376,12 +1409,12 @@
     const picked = state.genres.map(id => GENRE_FILTERS.find(x => x.id === id)?.label).filter(Boolean);
     const parts = [m.label];
     if (picked.length) parts.push(picked.join(" + "));
-    if (state.decade !== null) parts.push(decadeLabel(state.decade));
+    if (state.yearFrom !== null || state.yearTo !== null) parts.push(yearLabel());
     const banned = state.exclude.filter(id => id !== "anime").map(excludeLabel).filter(Boolean); // anime is the default, not worth a label
     if (banned.length) parts.push("zonder " + banned.join(", ").toLowerCase());
     if (!state.onlyMine) parts.push("Alle diensten"); // "mijn diensten" is the default
     $("moodLabel").textContent = parts.join(" · ");
-    const any = state.mood !== "foryou" || !state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || state.decade !== null;
+    const any = state.mood !== "foryou" || !state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || state.yearFrom !== null || state.yearTo !== null;
     $("filterBtn").classList.toggle("active", any);
     $("fReset").hidden = !any;
     // The button says how many titles you get, so you see what a choice does before you close the sheet.
@@ -1405,7 +1438,7 @@
     syncType();
     renderMoods();
     renderGenres();
-    renderDecades();
+    renderYears();
     applyFilter();
   });
 
