@@ -1,11 +1,16 @@
-// Builds films.json: a snapshot of films with trailer and Belgian streaming services.
-// Usage:  TMDB_TOKEN=<your TMDB "API Read Access Token"> node update-films.mjs
+// Builds films.json: a snapshot of films AND series with trailer and Belgian streaming services
+// (paid and free). Usage:
+//   TMDB_TOKEN=<your TMDB "API Read Access Token"> node update-films.mjs
 // The token is read from the environment only. It is never written to any file.
 //
 // Constants
-//   STREAMING_PAGES  pages (20 films each) of the most popular films on a Belgian streaming service
-//   CINEMA_PAGES     pages of films currently in Belgian cinemas (marked inCinema, shown with a badge)
-//   MAX_FILMS        upper limit of films in films.json (most popular first)
+//   PAGES            pages (20 titles each) per list, per type (movie / tv)
+//   CINEMA_PAGES     pages of films currently in Belgian cinemas (marked inCinema)
+//   BE_PROVIDERS     Belgian services we always fetch extra titles for (TMDB provider ids)
+//   GENRES           extra pages per genre (TMDB genre ids) for variety
+//   FREE_SERVICES    services we treat as free to watch (free, or free with ads / an account).
+//                    Everything else is a paid subscription, even if TMDB lists it under "free".
+//   MAX_MOVIES/TV    upper limit per type in films.json (most popular first)
 //   EXPIRES_DAYS     after this many days the app stops using films.json
 
 import { writeFileSync } from "node:fs";
@@ -13,9 +18,17 @@ import { writeFileSync } from "node:fs";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
 const REGION = "BE";
-const STREAMING_PAGES = 15;
+const PAGES = { all: 10, free: 6, provider: 4, genre: 2 };
+// Extra titles per genre so that moods such as romance or horror have enough to show.
+const GENRES = {
+  movie: [10749, 27, 35, 99, 10751, 16, 53, 9648, 878, 18],
+  tv: [35, 18, 9648, 80, 16, 99, 10765, 10759, 10764]
+};
 const CINEMA_PAGES = 2;
-const MAX_FILMS = 300;
+const BE_PROVIDERS = { "VRT MAX": 312, "VTM GO": 1909, "RTBF Auvio": 461, "RTL Play": 572 };
+const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
+const MAX_MOVIES = 600;
+const MAX_TV = 400;
 const EXPIRES_DAYS = 14;
 const PARALLEL = 8;
 
@@ -55,58 +68,99 @@ function pickTrailerKey(videos) {
   return best ? best.key : null;
 }
 
-async function listIds(path, params, pages) {
+// TV combines some genres ("Action & Adventure"); split them so films and series share names.
+const GENRE_SPLIT = {
+  "Action & Adventure": ["Action", "Adventure"],
+  "Sci-Fi & Fantasy": ["Science Fiction", "Fantasy"],
+  "War & Politics": ["War"]
+};
+function genreNames(genres) {
+  const names = [];
+  for (const g of genres || []) for (const n of GENRE_SPLIT[g.name] || [g.name]) if (!names.includes(n)) names.push(n);
+  return names.slice(0, 3);
+}
+
+async function listIds(type, path, params, pages) {
   const ids = [];
   for (let page = 1; page <= pages; page++) {
-    const data = await tmdb(path, { ...params, page });
+    const data = await tmdb(path, { language: "en-US", ...params, page });
     ids.push(...data.results.filter(m => m.poster_path).map(m => m.id));
     if (page >= data.total_pages) break;
   }
   return ids;
 }
 
-const [streamingIds, cinemaIds] = await Promise.all([
-  listIds("/discover/movie", {
-    language: "en-US",
-    watch_region: REGION,
-    with_watch_monetization_types: "flatrate",
-    sort_by: "popularity.desc",
-    "vote_count.gte": 100
-  }, STREAMING_PAGES),
-  listIds("/movie/now_playing", { language: "en-US", region: REGION }, CINEMA_PAGES)
-]);
-const cinemaSet = new Set(cinemaIds);
-const ids = [...new Set([...streamingIds, ...cinemaIds])];
-console.log(`${ids.length} candidate films, fetching details…`);
+const providers = {}; // name -> { logo, free }
+function rememberProvider(p) {
+  providers[p.provider_name] ||= { logo: p.logo_path || null, free: FREE_SERVICES.has(p.provider_name) };
+}
 
-// One call per film: details + videos + watch providers.
-const details = await mapLimit(ids, id =>
-  tmdb(`/movie/${id}`, {
-    language: "en-US",
-    include_video_language: "en,null",
-    append_to_response: "videos,watch/providers"
-  }).catch(() => null)
-);
+function buildTitle(type, d, cinemaSet) {
+  const be = d["watch/providers"]?.results?.[REGION] || {};
+  const flat = be.flatrate || [];
+  const freeish = [...(be.free || []), ...(be.ads || [])];
+  [...flat, ...freeish].forEach(rememberProvider);
+  // Free = a free service listed under flatrate, free or ads.
+  const freeNames = [...new Set([...flat, ...freeish].map(p => p.provider_name).filter(n => FREE_SERVICES.has(n)))];
+  const services = flat.map(p => p.provider_name).filter(n => !freeNames.includes(n));
+  const runtime = type === "movie" ? d.runtime : (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || null);
+  return {
+    type,
+    id: d.id,
+    title: type === "movie" ? d.title : d.name,
+    genres: genreNames(d.genres),
+    year: ((type === "movie" ? d.release_date : d.first_air_date) || "").slice(0, 4),
+    poster: TMDB_IMG + d.poster_path,
+    trailerKey: pickTrailerKey(d.videos),
+    services,
+    free: freeNames,
+    inCinema: type === "movie" && cinemaSet.has(d.id),
+    rating: Math.round((d.vote_average || 0) * 10) / 10,
+    runtime: runtime || null,
+    seasons: type === "tv" ? d.number_of_seasons || null : null,
+    popularity: d.popularity || 0
+  };
+}
 
-const films = details
-  .filter(m => m && m.poster_path)
-  .map(m => ({
-    id: m.id,
-    title: m.title,
-    genre: (m.genres || []).slice(0, 2).map(g => g.name).join(" · "),
-    year: (m.release_date || "").slice(0, 4),
-    poster: TMDB_IMG + m.poster_path,
-    trailerKey: pickTrailerKey(m.videos),
-    services: (m["watch/providers"]?.results?.[REGION]?.flatrate || []).map(p => p.provider_name),
-    inCinema: cinemaSet.has(m.id),
-    popularity: m.popularity || 0
-  }))
-  .filter(f => f.trailerKey)
-  .sort((a, b) => b.popularity - a.popularity)
-  .slice(0, MAX_FILMS)
-  .map(({ popularity, ...film }) => film);
+async function collect(type, max, cinemaSet) {
+  const monetization = { with_watch_monetization_types: "flatrate|free|ads", watch_region: REGION };
+  const base = { ...monetization, sort_by: "popularity.desc", "vote_count.gte": type === "movie" ? 100 : 50 };
+  const idLists = [
+    await listIds(type, `/discover/${type}`, base, PAGES.all),
+    await listIds(type, `/discover/${type}`, { ...base, with_watch_monetization_types: "free|ads" }, PAGES.free)
+  ];
+  for (const genre of GENRES[type]) {
+    idLists.push(await listIds(type, `/discover/${type}`, { ...base, with_genres: genre }, PAGES.genre));
+  }
+  for (const id of Object.values(BE_PROVIDERS)) {
+    idLists.push(await listIds(type, `/discover/${type}`, { ...base, "vote_count.gte": 10, with_watch_providers: id }, PAGES.provider));
+  }
+  if (type === "movie") idLists.push(await listIds(type, "/movie/now_playing", { region: REGION }, CINEMA_PAGES));
+  const ids = [...new Set(idLists.flat())];
+  console.log(`${type}: ${ids.length} candidates, fetching details…`);
 
-if (!films.length) throw new Error("No films with trailers were found.");
+  const details = await mapLimit(ids, id =>
+    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" }).catch(() => null)
+  );
+  return details
+    .filter(d => d && d.poster_path)
+    .map(d => buildTitle(type, d, cinemaSet))
+    .filter(t => t.trailerKey && (t.services.length || t.free.length || t.inCinema))
+    .sort((a, b) => b.popularity - a.popularity)
+    .slice(0, max);
+}
+
+const nowPlaying = await listIds("movie", "/movie/now_playing", { region: REGION }, CINEMA_PAGES);
+const cinemaSet = new Set(nowPlaying);
+const movies = await collect("movie", MAX_MOVIES, cinemaSet);
+const series = await collect("tv", MAX_TV, cinemaSet);
+const films = [...movies, ...series].map(({ popularity, ...t }) => t);
+
+if (!films.length) throw new Error("No titles with trailers were found.");
+
+// Only keep the providers that occur in the titles we kept.
+const used = new Set(films.flatMap(t => [...t.services, ...t.free]));
+const catalogue = Object.fromEntries(Object.entries(providers).filter(([n]) => used.has(n)));
 
 const now = new Date();
 const expires = new Date(now.getTime() + EXPIRES_DAYS * 24 * 60 * 60 * 1000);
@@ -114,7 +168,8 @@ writeFileSync("films.json", JSON.stringify({
   generatedAt: now.toISOString(),
   expiresAt: expires.toISOString(),
   region: REGION,
+  providers: catalogue,
   films
 }));
-const withServices = films.filter(f => f.services.length).length;
-console.log(`films.json written: ${films.length} films (${withServices} with a streaming service), expires ${expires.toISOString().slice(0, 10)}`);
+const freeCount = films.filter(t => t.free.length).length;
+console.log(`films.json written: ${movies.length} films, ${series.length} series (${freeCount} free to watch), ${Object.keys(catalogue).length} services, expires ${expires.toISOString().slice(0, 10)}`);
