@@ -141,7 +141,7 @@
   .card .preview.live { opacity: 1; }
   /* "Hele trailer in beeld": the video is as wide as the card, so nothing (subtitles!) is cut off.
      The poster stays visible above and below it. */
-  .card.fit .preview { top: 50%; left: 0; width: 100%; height: auto; transform: translateY(-50%); }
+  .card.fit .preview { top: 50%; left: 8px; width: calc(100% - 16px); height: auto; transform: translateY(-50%); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
   .card::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 140px; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)); }
   .card .shade {
     position: absolute; inset: 0; pointer-events: none;
@@ -534,6 +534,8 @@
    *  PREVIEW_START / END    Seconds of the trailer used for the preview. 0 and 0 = the whole
    *                         trailer from the start to the end (it then starts over).
    *  PREVIEW_SHOW_FALLBACK_MS  If YouTube sends no "playing" message, show the preview anyway after this.
+   *  PREVIEW_REVEAL_MS      The preview plays hidden for this long before it fades in, because YouTube shows its
+   *                         own title bar and buttons during the first seconds. The sound starts when it appears.
    *  INFO_FADE_MS           Idle time before title and shade fade away so the subtitles are readable.
    *  SWIPE_THRESHOLD / SWIPE_MS  Drag distance (px) for a like / pass, and the fly-out animation time.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
@@ -545,7 +547,7 @@
    *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
    * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
-  const APP_VERSION = "6 (2026-12-03)";
+  const APP_VERSION = "7 (2026-12-03)";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -555,6 +557,7 @@
   const PREVIEW_START = 0;
   const PREVIEW_END = 0;
   const PREVIEW_SHOW_FALLBACK_MS = 5000;
+  const PREVIEW_REVEAL_MS = 3500;
   const INFO_FADE_MS = 3000;
   const SWIPE_THRESHOLD = 110;
   const SWIPE_MS = 380;
@@ -981,7 +984,7 @@
   // ---------- Cards ----------
   function previewUrl(key) {
     const k = encodeURIComponent(key);
-    return `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}` +
+    return `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0` +
       `&start=${PREVIEW_START}${PREVIEW_END > 0 ? `&end=${PREVIEW_END}` : ""}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1` +
       `&iv_load_policy=3&fs=0&enablejsapi=1`;
   }
@@ -1101,8 +1104,8 @@
     frame.src = previewUrl(keys[next]);
   }
 
-  function previewCommand(frame, func) {
-    try { frame.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: [] }), "https://www.youtube.com"); } catch (e) { /* ignore */ }
+  function previewCommand(frame, func, args = []) {
+    try { frame.contentWindow.postMessage(JSON.stringify({ event: "command", func, args }), "https://www.youtube.com"); } catch (e) { /* ignore */ }
   }
   const topPreview = () => $("stack").querySelector('.card[data-top="1"] .preview');
 
@@ -1135,9 +1138,21 @@
     if (!frame) return;
     frame.dataset.seen = "1";
     if (playerState === 1) {
-      frame.classList.add("live");
-      if (state.sound && userTouched && frame === topPreview()) previewCommand(frame, "unMute");
-    } else if (playerState === 0 || playerState === 2 || playerState === -1) frame.classList.remove("live");
+      // Playing: reveal after a short delay, when YouTube's own bars have faded away.
+      if (!frame.classList.contains("live") && !frame._reveal) {
+        frame._reveal = setTimeout(() => {
+          frame._reveal = null;
+          if (!frame.isConnected) return;
+          frame.classList.add("live");
+          if (state.sound && userTouched && frame === topPreview()) previewCommand(frame, "unMute");
+        }, PREVIEW_REVEAL_MS);
+      }
+    } else if (playerState === 0 || playerState === 2 || playerState === -1) {
+      clearTimeout(frame._reveal);
+      frame._reveal = null;
+      frame.classList.remove("live");
+      if (playerState === 0) { previewCommand(frame, "seekTo", [PREVIEW_START, true]); previewCommand(frame, "playVideo"); } // loop
+    }
   });
 
   function updateSoundButton() {
