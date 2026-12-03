@@ -531,6 +531,7 @@
    *  PREVIEW_START / END    Seconds of the trailer used for the preview. 0 and 0 = the whole
    *                         trailer from the start to the end (it then starts over).
    *  PREVIEW_SHOW_FALLBACK_MS  If YouTube sends no "playing" message, show the preview anyway after this.
+   *  PREVIEW_FAIL_MS        YouTube answers but the trailer is still not playing after this long: try the backup trailer.
    *  INFO_FADE_MS           Idle time before title and shade fade away so the subtitles are readable.
    *  SWIPE_THRESHOLD / SWIPE_MS  Drag distance (px) for a like / pass, and the fly-out animation time.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
@@ -542,7 +543,7 @@
    *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
    * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
-  const APP_VERSION = "9 (2026-12-03)";
+  const APP_VERSION = "10 (2026-12-03)";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -552,6 +553,7 @@
   const PREVIEW_START = 0;
   const PREVIEW_END = 0;
   const PREVIEW_SHOW_FALLBACK_MS = 5000;
+  const PREVIEW_FAIL_MS = 8000;
   const INFO_FADE_MS = 3000;
   const SWIPE_THRESHOLD = 110;
   const SWIPE_MS = 380;
@@ -1084,6 +1086,15 @@
     });
     // If no message ever arrives (API blocked), show the preview anyway after a while.
     setTimeout(() => { if (frame.isConnected && !frame.dataset.seen) frame.classList.add("live"); }, PREVIEW_SHOW_FALLBACK_MS);
+    armWatchdog(frame);
+  }
+
+  // YouTube sometimes answers but never plays (blocked in your country, embedding off, ...).
+  // Then the next trailer of that title is tried, so the title still gets a trailer.
+  function armWatchdog(frame) {
+    setTimeout(() => {
+      if (frame.isConnected && frame.dataset.seen && !frame.classList.contains("live")) tryBackupPreview(frame);
+    }, PREVIEW_FAIL_MS);
   }
 
   // If the preview cannot play, try the backup trailer. Without one the poster stays.
@@ -1094,6 +1105,7 @@
     frame.dataset.keyIndex = String(next);
     delete frame.dataset.seen;
     frame.src = previewUrl(keys[next]);
+    armWatchdog(frame);
   }
 
   function previewCommand(frame, func) {
