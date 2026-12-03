@@ -573,7 +573,7 @@
    *  TMDB_BASE / TMDB_IMG   TMDB v3 API root and poster base URL (w780 size). Logo size is w92.
    *  STORAGE_KEY            localStorage name for the optional remembered TMDB key.
    *  STATE_KEY              localStorage name for everything the app remembers on this device
-   *                         (services, settings, taste, seen titles, matches). Nothing leaves the device.
+   *                         (services, settings, taste, seen titles, matches). Nothing leaves the device except the optional anonymous counts (GOATCOUNTER).
    *  REGION                 Country used for "in cinemas" and streaming services.
    *  PREVIEW_START          Second of the trailer where the preview starts (and starts over when it ends).
    *  PREVIEW_FAIL_MS        YouTube answers but the trailer is still not playing after this long: try the backup trailer.
@@ -595,7 +595,11 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "16 (2026-12-03)";
+  const APP_VERSION = "17 (2026-12-03)";
+  // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
+  // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
+  // "match" are sent, never titles or your taste.
+  const GOATCOUNTER = "";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -1193,6 +1197,18 @@
   // the sound button shows a muted speaker and one tap on it turns the sound on.
   let yt = null, ytReady = false, ytWanted = [], ytKeys = [], ytIndex = 0, ytTimer = null, soundBlocked = false;
 
+  // ---------- Statistics ----------
+  if (GOATCOUNTER && /^https:/.test(location.protocol)) {
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.src = "https://gc.zgo.at/count.js";
+    tag.dataset.goatcounter = `https://${GOATCOUNTER}.goatcounter.com/count`;
+    document.head.appendChild(tag);
+  }
+  function track(name) {
+    try { if (GOATCOUNTER && window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: name, title: name, event: true }); } catch (e) { /* ignore */ }
+  }
+
   // Privacy-friendly YouTube domain: no tracking cookies until a video is played. Ads are still up to YouTube.
   const YT_HOST = "https://www.youtube-nocookie.com";
   function loadYouTubeApi() {
@@ -1367,6 +1383,7 @@
       moveTop(top, `translateX(${direction * 700}px) rotate(${direction * 28}deg)`, "0");
     }
     learn(f, direction);
+    track(direction > 0 ? "like" : "nope");
     if (direction > 0) addMatch(f);
     index++;
     rerankRest();
@@ -1403,6 +1420,7 @@
   }
   function showMatch(f) {
     matchFilm = f;
+    track("match");
     const mine = mySubs();
     const onMine = [...f.free, ...f.services].some(n => mine.has(n));
     $("matchBg").style.background = `url("${f.poster}") center / cover no-repeat`;
@@ -1516,7 +1534,7 @@
 
       <p class="about">
         Trailers · versie ${esc(APP_VERSION)}${expires ? ` · lijst geldig tot ${esc(expires)}` : ""}<br>
-        Je keuzes en smaak blijven op dit toestel. Er is geen account en er wordt niets verstuurd.<br><br>
+        Je keuzes en smaak blijven op dit toestel. Er is geen account.${GOATCOUNTER ? " Anonieme bezoekcijfers (zonder cookies, zonder titels of smaak) gaan naar GoatCounter." : " Er wordt niets verstuurd."}<br><br>
         <!-- TODO: replace with official TMDB logo from https://www.themoviedb.org/about/logos-attribution -->
         This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability via TMDB / JustWatch.
       </p>`;
@@ -1605,6 +1623,7 @@
   function openTrailer(keys) {
     sheetKeys = (Array.isArray(keys) ? keys : [keys]).filter(Boolean);
     if (!sheetKeys.length) return;
+    track("trailer-open");
     sheetIndex = 0;
     clearTimeout(sheetTimer);
     pauseTrailer(); // the sheet has its own sound
