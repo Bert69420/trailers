@@ -561,7 +561,9 @@
    *  REGION                 Country used for "in cinemas" and streaming services.
    *  CANDIDATES             How many popular films (with poster) we look at.
    *  MAX_FILMS              Maximum number of films with a trailer we keep.
-   *  PREVIEW_START / END    Seconds of the trailer used for the muted looping preview.
+   *  PREVIEW_START / END    Seconds of the trailer used for the preview. 0 and 0 = the whole
+   *                         trailer from the start to the end (it then starts over).
+   *                         Set e.g. 10 and 24 for a short looping clip instead.
    *  SWIPE_THRESHOLD        Drag distance (px) needed to count as a like / pass.
    *  SWIPE_MS               Duration of the card fly-out animation.
    *  VISIBLE_CARDS          Cards rendered in the stack (top card + cards behind it).
@@ -587,8 +589,8 @@
   const REGION = "BE";
   const CANDIDATES = 20;
   const MAX_FILMS = 12;
-  const PREVIEW_START = 10;
-  const PREVIEW_END = 24;
+  const PREVIEW_START = 0;
+  const PREVIEW_END = 0;
   const SWIPE_THRESHOLD = 110;
   const SWIPE_MS = 380;
   const VISIBLE_CARDS = 3;
@@ -861,7 +863,7 @@
   function previewHtml(key) {
     const k = encodeURIComponent(key);
     const src = `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}` +
-      `&start=${PREVIEW_START}&end=${PREVIEW_END}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1` +
+      `&start=${PREVIEW_START}${PREVIEW_END > 0 ? `&end=${PREVIEW_END}` : ""}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1` +
       `&iv_load_policy=3&fs=0&enablejsapi=1`;
     return `<iframe class="preview" src="${src}" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>`;
   }
