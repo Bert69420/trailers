@@ -312,6 +312,10 @@
   .sheet .frame-wrap { border-radius: 16px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
   .sheet iframe { width: 100%; height: 100%; border: 0; display: block; }
   .sheet .btn { margin-top: 14px; background: var(--surface-2); }
+  .sheet .yt-link { display: block; margin-top: 12px; text-align: center; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
+  .sheet .yt-link:hover { color: var(--text); }
+  .frame-wrap .failed { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.4; }
+  .frame-wrap .failed a { color: #fff; background: var(--accent); padding: 10px 18px; border-radius: 999px; font-weight: 700; text-decoration: none; }
 
   /* ---------- Real phone: fill the screen, no device frame ---------- */
   @media (max-width: 500px) {
@@ -431,6 +435,7 @@
     <div class="sheet" id="sheet">
       <div class="grabber"></div>
       <div class="frame-wrap" id="frameWrap"></div>
+      <a class="yt-link" id="ytLink" href="#" target="_blank" rel="noopener noreferrer">Speelt niet af? Bekijk op YouTube ↗</a>
       <button class="btn" id="trailerClose" type="button">Done</button>
     </div>
 
@@ -623,10 +628,17 @@
     return res.json();
   }
 
-  function pickTrailerKey(videos) {
-    const trailers = (videos?.results || []).filter(v => v.site === "YouTube" && v.type === "Trailer");
-    const best = trailers.find(v => v.official === true) || trailers[0];
-    return best ? best.key : null;
+  // Trailer keys, best first (official trailer, trailer, official teaser, teaser). The first is
+  // played, the others are backups in case YouTube refuses to play it here.
+  const NOT_A_TRAILER = /\b(fan[- ]?(made|edit)?|edit|reaction|parody|review|breakdown|explained|concept|recap|spoof)\b/i;
+  function pickTrailerKeys(videos) {
+    const rank = v => (v.type === "Trailer" ? 0 : 2) + (v.official === true ? 0 : 1);
+    return (videos?.results || [])
+      .filter(v => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser") && !NOT_A_TRAILER.test(v.name || ""))
+      .sort((a, b) => rank(a) - rank(b))
+      .map(v => v.key)
+      .filter((k, i, all) => all.indexOf(k) === i)
+      .slice(0, 3);
   }
   const GENRE_SPLIT = { "Action & Adventure": ["Action", "Adventure"], "Sci-Fi & Fantasy": ["Science Fiction", "Fantasy"], "War & Politics": ["War"] };
   function genreNames(genres) {
@@ -648,7 +660,7 @@
       genres: genreNames(d.genres),
       year: ((type === "movie" ? d.release_date : d.first_air_date) || "").slice(0, 4),
       poster: TMDB_IMG + d.poster_path,
-      trailerKey: pickTrailerKey(d.videos),
+      trailerKeys: pickTrailerKeys(d.videos),
       services: flat.map(p => p.provider_name).filter(n => !free.includes(n)),
       free,
       inCinema: type === "movie" && cinemaSet.has(d.id),
@@ -675,7 +687,7 @@
       const d = await tmdb(`/${type}/${id}`, key, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" });
       return buildTitle(type, d, cinemaSet, catalogue);
     }));
-    return { list: loaded.filter(t => t.trailerKey), catalogue };
+    return { list: loaded.filter(t => t.trailerKeys.length), catalogue };
   }
 
   // ---------- Setup screen ----------
@@ -740,6 +752,7 @@
     // Every title gets a fixed random number (variety) and a popularity rank (list order).
     allFilms = list.map((f, i) => ({
       ...f, services: f.services || [], free: f.free || [], genres: f.genres || [], rating: f.rating || 0,
+      trailerKeys: f.trailerKeys || (f.trailerKey ? [f.trailerKey] : []),
       _r: Math.random(), _rank: i / list.length
     }));
     providerInfo = catalogue;
@@ -867,12 +880,12 @@
 
   function cardHtml(f, isTop) {
     return `
-      ${isTop && state.preview && f.trailerKey ? previewHtml(f.trailerKey) : ""}
+      ${isTop && state.preview && f.trailerKeys.length ? previewHtml(f.trailerKeys[0]) : ""}
       <div class="shade"></div>
       <div class="stamp like">LIKE</div>
       <div class="stamp nope">NOPE</div>
       ${f.inCinema ? '<div class="cinema-badge">In de cinema</div>' : ""}
-      ${f.trailerKey ? '<button class="trailer-btn" type="button">▶ Trailer</button>' : ""}
+      ${f.trailerKeys.length ? '<button class="trailer-btn" type="button">▶ Trailer</button>' : ""}
       <div class="info">
         <span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>
         <div class="genre">${esc(f.genres.slice(0, 2).map(genreLabel).join(" · "))}</div>
@@ -899,10 +912,10 @@
     const trailerBtn = card.querySelector(".trailer-btn");
     if (trailerBtn) {
       trailerBtn.addEventListener("pointerdown", e => e.stopPropagation());
-      trailerBtn.addEventListener("click", e => { e.stopPropagation(); openTrailer(f.trailerKey); });
+      trailerBtn.addEventListener("click", e => { e.stopPropagation(); openTrailer(f.trailerKeys); });
     }
     attachDrag(card);
-    watchPreview(card.querySelector(".preview"));
+    watchPreview(card.querySelector(".preview"), f.trailerKeys);
     return card;
   }
 
@@ -953,8 +966,10 @@
   // ---------- Preview playback and sound ----------
   // The preview stays invisible until YouTube reports that the video plays (state 1).
   // It hides again when it pauses or ends (state 0, 2) so no player icons flash up.
-  function watchPreview(frame) {
+  function watchPreview(frame, keys) {
     if (!frame) return;
+    frame.dataset.keyIndex = "0";
+    frame._keys = keys;
     frame.addEventListener("load", () => {
       const send = msg => { try { frame.contentWindow.postMessage(JSON.stringify(msg), "https://www.youtube.com"); } catch (e) { /* ignore */ } };
       send({ event: "listening", id: 1, channel: "widget" });
@@ -962,6 +977,16 @@
     });
     // If no message ever arrives (API blocked), show the preview anyway after a while.
     setTimeout(() => { if (frame.isConnected && !frame.dataset.seen) frame.classList.add("live"); }, PREVIEW_SHOW_FALLBACK_MS);
+  }
+
+  // If the preview cannot play, try the backup trailer. Without one the poster stays.
+  function tryBackupPreview(frame) {
+    const next = Number(frame.dataset.keyIndex) + 1;
+    const keys = frame._keys || [];
+    if (next >= keys.length) { frame.classList.remove("live"); return; }
+    frame.dataset.keyIndex = String(next);
+    delete frame.dataset.seen;
+    frame.src = previewHtml(keys[next]).match(/src="([^"]+)"/)[1].replace(/&amp;/g, "&");
   }
 
   function previewCommand(frame, func) {
@@ -981,6 +1006,16 @@
     let data;
     try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (err) { return; }
     if (!data) return;
+    const sheetFrame = $("frameWrap").querySelector("iframe");
+    if (sheetFrame && e.source === sheetFrame.contentWindow) {
+      if (data.event === "onError") nextSheetTrailer();
+      return;
+    }
+    if (data.event === "onError") {
+      const bad = [...document.querySelectorAll(".card .preview")].find(f => f.contentWindow === e.source);
+      if (bad) tryBackupPreview(bad);
+      return;
+    }
     const playerState = data.event === "onStateChange" ? data.info
       : data.event === "infoDelivery" && data.info && "playerState" in data.info ? data.info.playerState : null;
     if (playerState === null) return;
@@ -1061,7 +1096,7 @@
   // ---------- Matches ----------
   function addMatch(f) {
     if (!state.matches.some(m => filmKey(m) === filmKey(f))) {
-      state.matches.unshift({ type: f.type, id: f.id, title: f.title, year: f.year, poster: f.poster, trailerKey: f.trailerKey, genres: f.genres, services: f.services, free: f.free });
+      state.matches.unshift({ type: f.type, id: f.id, title: f.title, year: f.year, poster: f.poster, trailerKeys: f.trailerKeys, genres: f.genres, services: f.services, free: f.free });
       saveState();
     }
     updateBadge();
@@ -1093,7 +1128,7 @@
           <div class="sub">${m.type === "tv" ? "Serie" : "Film"} · ${esc(m.year)}</div>
           <div class="chips">${chipsHtml({ services: m.services || [], free: m.free || [] }, 2)}</div>
         </div>
-        ${m.trailerKey ? '<button class="icon-btn go" data-act="play" aria-label="Trailer">▶</button>' : ""}
+        ${(m.trailerKeys || []).length ? '<button class="icon-btn go" data-act="play" aria-label="Trailer">▶</button>' : ""}
         <button class="icon-btn" data-act="remove" aria-label="Verwijder">✕</button>
       </div>`).join("");
   }
@@ -1103,7 +1138,7 @@
     const key = btn.closest(".match-item").dataset.key;
     const m = state.matches.find(x => filmKey(x) === key);
     if (!m) return;
-    if (btn.dataset.act === "play") openTrailer(m.trailerKey);
+    if (btn.dataset.act === "play") openTrailer(m.trailerKeys);
     else { state.matches = state.matches.filter(x => x !== m); saveState(); updateBadge(); renderMatches(); }
   });
 
@@ -1237,14 +1272,39 @@
   });
 
   // ---------- Trailer sheet ----------
-  function openTrailer(key) {
-    if (!key) return;
+  // The sheet plays the first trailer. If YouTube reports an error, it tries the backup trailers.
+  // Below the player there is always a link to watch the trailer on YouTube itself.
+  let sheetKeys = [];
+  let sheetIndex = 0;
+
+  function youtubeUrl(key) { return `https://www.youtube.com/watch?v=${encodeURIComponent(key)}`; }
+
+  function playSheetKey() {
+    const key = sheetKeys[sheetIndex];
+    $("ytLink").href = youtubeUrl(key);
+    $("frameWrap").innerHTML =
+      `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(key)}?autoplay=1&playsinline=1&enablejsapi=1" ` +
+      `allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    const frame = $("frameWrap").querySelector("iframe");
+    frame.addEventListener("load", () => {
+      try { frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 2, channel: "widget" }), "https://www.youtube.com"); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function nextSheetTrailer() {
+    if (sheetIndex + 1 < sheetKeys.length) { sheetIndex++; playSheetKey(); return; }
+    $("frameWrap").innerHTML = `<div class="failed"><span>Deze trailer wil hier niet afspelen.</span>` +
+      `<a href="${youtubeUrl(sheetKeys[0])}" target="_blank" rel="noopener noreferrer">Bekijk op YouTube ↗</a></div>`;
+  }
+
+  function openTrailer(keys) {
+    sheetKeys = (Array.isArray(keys) ? keys : [keys]).filter(Boolean);
+    if (!sheetKeys.length) return;
+    sheetIndex = 0;
     clearTimeout(sheetTimer);
     const frame = topPreview();
     if (frame) previewCommand(frame, "mute"); // the sheet has its own sound
-    $("frameWrap").innerHTML =
-      `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(key)}?autoplay=1&playsinline=1" ` +
-      `allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    playSheetKey();
     $("backdrop").classList.add("show");
     $("sheet").classList.add("show");
   }

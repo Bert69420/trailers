@@ -11,6 +11,8 @@
 //   FREE_SERVICES    services we treat as free to watch (free, or free with ads / an account).
 //                    Everything else is a paid subscription, even if TMDB lists it under "free".
 //   MAX_MOVIES/TV    upper limit per type in films.json (most popular first)
+//   Trailers: every title in films.json has at least one trailer that YouTube confirms exists and
+//   may be embedded (trailerKey), plus a backup (trailerKeys). Titles without one are left out.
 //   EXPIRES_DAYS     after this many days the app stops using films.json
 
 import { writeFileSync } from "node:fs";
@@ -61,11 +63,43 @@ async function mapLimit(items, worker) {
   return results;
 }
 
-// First official YouTube trailer, otherwise the first YouTube trailer.
-function pickTrailerKey(videos) {
-  const trailers = (videos?.results || []).filter(v => v.site === "YouTube" && v.type === "Trailer");
-  const best = trailers.find(v => v.official === true) || trailers[0];
-  return best ? best.key : null;
+// Candidate trailers, best first: official trailer, trailer, official teaser, teaser.
+// Fan edits, reactions and the like are left out.
+const NOT_A_TRAILER = /\b(fan[- ]?(made|edit)?|edit|reaction|parody|review|breakdown|explained|concept|recap|spoof)\b/i;
+function trailerCandidates(videos) {
+  const rank = v => (v.type === "Trailer" ? 0 : 2) + (v.official === true ? 0 : 1);
+  return (videos?.results || [])
+    .filter(v => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser") && !NOT_A_TRAILER.test(v.name || ""))
+    .sort((a, b) => rank(a) - rank(b))
+    .map(v => v.key)
+    .filter((k, i, all) => all.indexOf(k) === i)
+    .slice(0, 5);
+}
+
+// YouTube's oEmbed answers 200 only when the video exists, is public and may be embedded on other sites.
+async function embeddable(key) {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(key)}&format=json`);
+    if (!res.ok) return false;
+    const info = await res.json();
+    return !NOT_A_TRAILER.test(info.title || "");
+  } catch (e) {
+    return false;
+  }
+}
+
+// Keeps the first two working trailers per title (the second one is the backup).
+async function checkTrailers(titles) {
+  await mapLimit(titles, async t => {
+    const valid = [];
+    for (const key of t.candidates) {
+      if (await embeddable(key)) valid.push(key);
+      if (valid.length === 2) break;
+    }
+    t.trailerKeys = valid;
+    t.trailerKey = valid[0] || null;
+    delete t.candidates;
+  });
 }
 
 // TV combines some genres ("Action & Adventure"); split them so films and series share names.
@@ -111,7 +145,7 @@ function buildTitle(type, d, cinemaSet) {
     genres: genreNames(d.genres),
     year: ((type === "movie" ? d.release_date : d.first_air_date) || "").slice(0, 4),
     poster: TMDB_IMG + d.poster_path,
-    trailerKey: pickTrailerKey(d.videos),
+    candidates: trailerCandidates(d.videos),
     services,
     free: freeNames,
     inCinema: type === "movie" && cinemaSet.has(d.id),
@@ -142,12 +176,15 @@ async function collect(type, max, cinemaSet) {
   const details = await mapLimit(ids, id =>
     tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" }).catch(() => null)
   );
-  return details
+  const titles = details
     .filter(d => d && d.poster_path)
     .map(d => buildTitle(type, d, cinemaSet))
-    .filter(t => t.trailerKey && (t.services.length || t.free.length || t.inCinema))
-    .sort((a, b) => b.popularity - a.popularity)
-    .slice(0, max);
+    .filter(t => t.candidates.length && (t.services.length || t.free.length || t.inCinema));
+  console.log(`${type}: checking trailers of ${titles.length} titles…`);
+  await checkTrailers(titles);
+  const withTrailer = titles.filter(t => t.trailerKey);
+  console.log(`${type}: ${titles.length - withTrailer.length} titles dropped (no trailer that can be embedded)`);
+  return withTrailer.sort((a, b) => b.popularity - a.popularity).slice(0, max);
 }
 
 const nowPlaying = await listIds("movie", "/movie/now_playing", { region: REGION }, CINEMA_PAGES);
