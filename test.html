@@ -24,7 +24,7 @@
 </head>
 <body>
 <h1>Afspeeltest</h1>
-<p>Open deze pagina op je iPhone. Er start vanzelf iets. Wacht 15 seconden, doe dan de knoppen bij test 3, en tik op <b>Kopieer resultaat</b> onderaan. Plak dat in de chat (of maak een screenshot). Geen geluid? Dat is info, geen fout.</p>
+<p>Open deze pagina op je iPhone. Er start vanzelf iets. Wacht 15 seconden, doe dan de knoppen bij test 3 en test 4, en tik op <b>Kopieer resultaat</b> onderaan. Plak dat in de chat (of maak een screenshot). Geen geluid? Dat is info, geen fout.</p>
 
 <div class="test">
   <h2>Test 1 · gewoon iframe (zoals nu)</h2>
@@ -54,6 +54,16 @@
 </div>
 
 <div class="test">
+  <h2>Test 4 · zoals de app, in twee varianten</h2>
+  <p>Tik op elke knop en wacht tot 20 seconden. Variant A start verborgen (doorzichtig) en B start in de volledige zoom-opstelling van de app (heel breed, bijgesneden).</p>
+  <div class="row"><button id="b4a">Start 4A (verborgen)</button><button class="alt" id="b4b">Start 4B (zoals app)</button></div>
+  <div class="box" id="box4a" style="margin-top:10px"></div>
+  <div class="status" id="st4a">4A: nog niet gestart</div>
+  <div id="box4b" style="position:relative;width:100%;height:260px;overflow:hidden;border-radius:10px;background:#222;margin-top:8px"></div>
+  <div class="status" id="st4b">4B: nog niet gestart</div>
+</div>
+
+<div class="test">
   <p id="summary">Resultaat volgt…</p>
   <div class="row"><button id="copy">Kopieer resultaat</button></div>
   <pre id="log"></pre>
@@ -65,7 +75,7 @@
   const STATE = { "-1": "UNSTARTED", 0: "ENDED", 1: "PLAYING", 2: "PAUSED", 3: "BUFFERING", 5: "CUED" };
   const t0 = Date.now();
   const log = [];
-  const result = { t1: false, t2: false, t3: false, t3auto: false };
+  const result = { t1: false, t2: false, t3: false, t3auto: false, T4A: false, T4B: false };
   const $ = id => document.getElementById(id);
   function say(line) {
     const s = `${((Date.now() - t0) / 1000).toFixed(1)}s ${line}`;
@@ -96,6 +106,40 @@
       if (st === 1) result.t1 = true;
     }
   });
+
+  // ---- Test 4: the app's own approach, timed ----
+  function appIframe(boxId, stId, label, hidden, wide) {
+    const k = KEYS[3];
+    const created = Date.now();
+    const box = $(boxId);
+    const src = `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}&start=0&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1&iv_load_policy=3&fs=0&enablejsapi=1`;
+    const style = wide
+      ? "position:absolute;top:0;left:50%;height:100%;aspect-ratio:16/9;transform:translateX(-50%);border:0;pointer-events:none"
+      : "position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none" + (hidden ? ";opacity:0" : "");
+    box.innerHTML = `<iframe allow="autoplay; encrypted-media" tabindex="-1" style="${style}" src="${src}"></iframe>`;
+    const f = box.querySelector("iframe");
+    const since = () => ((Date.now() - created) / 1000).toFixed(1) + "s";
+    say(`${label} aangemaakt`);
+    f.addEventListener("load", () => {
+      say(`${label} geladen na ${since()}`);
+      const send = m => f.contentWindow.postMessage(JSON.stringify(m), "https://www.youtube.com");
+      send({ event: "listening", id: 1, channel: "widget" });
+      send({ event: "command", func: "addEventListener", args: ["onStateChange"], id: 1, channel: "widget" });
+    });
+    window.addEventListener("message", e => {
+      if (e.origin !== "https://www.youtube.com" || e.source !== f.contentWindow) return;
+      let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+      const st = d.event === "onStateChange" ? d.info : (d.event === "infoDelivery" && d.info && "playerState" in d.info ? d.info.playerState : null);
+      if (d.event === "onError") { $(stId).textContent = label + ": FOUT " + d.info; say(`${label} FOUT ${d.info}`); }
+      if (st !== null) {
+        $(stId).textContent = label + ": " + (STATE[st] || st) + " (na " + since() + ")";
+        say(`${label} ${STATE[st] || st} na ${since()}`);
+        if (st === 1) result[label] = true;
+      }
+    });
+  }
+  $("b4a").addEventListener("click", () => appIframe("box4a", "st4a", "T4A", true, false));
+  $("b4b").addEventListener("click", () => appIframe("box4b", "st4b", "T4B", false, true));
 
   // ---- YouTube IFrame API (tests 2 and 3) ----
   const ERR = { 2: "ongeldige id", 5: "HTML5-fout", 100: "niet gevonden", 101: "insluiten niet toegestaan", 150: "insluiten niet toegestaan", 153: "geen referrer" };
@@ -141,14 +185,19 @@
       p3k = (p3k + 1) % KEYS.length;
       p3.loadVideoById(KEYS[p3k]);
       say("T3 automatisch gewisseld " + KEYS[p3k]);
-      setTimeout(() => { status3(); say("T3 na wissel zonder tik: " + (p3.isMuted() ? "gedempt" : "geluid aan") + ", status " + (STATE[p3.getPlayerState()] || "?")); if (p3.getPlayerState() === 1) result.t3auto = true; }, 3000);
+      const switched = Date.now();
+      const wait = setInterval(() => {
+        const secs = ((Date.now() - switched) / 1000).toFixed(1);
+        if (p3.getPlayerState() === 1) { clearInterval(wait); result.t3auto = true; say("T3 wissel zonder tik: speelt na " + secs + "s, " + (p3.isMuted() ? "gedempt" : "geluid aan")); status3(); }
+        else if (Date.now() - switched > 12000) { clearInterval(wait); say("T3 wissel zonder tik: speelt NIET binnen 12s"); }
+      }, 200);
     }, 3000);
   });
 
   // ---- Summary + copy ----
   setInterval(() => {
     const y = v => v ? "JA" : "nee";
-    $("summary").textContent = `Speelt zonder tik: test 1 (iframe) ${y(result.t1)} · test 2 (API) ${y(result.t2)} | na tik: test 3 ${y(result.t3)} | wissel zonder tik: ${y(result.t3auto)}`;
+    $("summary").textContent = `Zonder tik: T1 iframe ${y(result.t1)} · T2 API ${y(result.t2)} | T3 na tik ${y(result.t3)} · wissel zonder tik ${y(result.t3auto)} | T4A verborgen ${y(result.T4A)} · T4B zoals app ${y(result.T4B)}`;
     status3();
   }, 1000);
   $("copy").addEventListener("click", async () => {
