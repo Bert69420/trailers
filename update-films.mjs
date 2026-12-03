@@ -214,6 +214,8 @@ async function collect(type, max, cinemaSet) {
   }
   // Dutch-language titles (Flikken, F.C. De Kampioenen, Thuis…): few votes, so they would never make the popularity lists.
   jobs.push({ params: { ...base, "vote_count.gte": 3, with_original_language: "nl" }, pages: PAGES.dutch });
+  // French-language titles for Wallonia (Auvio, RTL Play, Be TV Go): also few votes.
+  if (REGION === "BE") jobs.push({ params: { ...base, "vote_count.gte": 3, with_original_language: "fr" }, pages: PAGES.dutch });
   const idLists = await mapLimit(jobs, j => listIds(type, `/discover/${type}`, j.params, j.pages));
   if (type === "movie") idLists.push(await listIds(type, "/movie/now_playing", { region: REGION }, CINEMA_PAGES));
   const ids = [...new Set(idLists.flat())];
@@ -246,7 +248,7 @@ async function collect(type, max, cinemaSet) {
   const bySaga = new Map();
   for (const t of sorted) if (t.collection) bySaga.set(t.collection.id, [...(bySaga.get(t.collection.id) || []), t]);
   for (const parts of bySaga.values()) if (parts.length >= MIN_SAGA) parts.forEach(t => keep.add(t));
-  sorted.filter(t => t.lang === "nl").forEach(t => keep.add(t)); // Dutch-language titles always stay
+  sorted.filter(t => t.lang === "nl" || (REGION === "BE" && t.lang === "fr")).forEach(t => keep.add(t)); // Dutch (and in Belgium French) titles always stay
   return sorted.filter(t => keep.has(t));
 }
 

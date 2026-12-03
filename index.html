@@ -75,6 +75,7 @@
     height: 852px;
     border-radius: 56px;
     overflow: hidden;
+    overflow: clip; /* clip cannot be scrolled by a focused input, so the hidden sheets never slide into view */
     background: var(--bg);
     isolation: isolate;
   }
@@ -438,6 +439,8 @@
   .setup { position: absolute; inset: 0; background: var(--bg); z-index: 30; padding: 130px 30px 90px; display: none; flex-direction: column; gap: 14px; overflow-y: auto; }
   .setup.show { display: flex; }
   #country { z-index: 35; }
+  #svcPicker { z-index: 36; padding-bottom: 0; gap: 8px; }
+  .svc-foot { position: sticky; bottom: 0; margin: 10px -30px 0; padding: 16px 30px calc(var(--safe-bottom) + 34px); background: linear-gradient(to bottom, rgba(0,0,0,0), #000 30%); }
   .countries { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
   .setup h2 { font-size: 34px; font-weight: 800; letter-spacing: -0.8px; }
   .setup p { font-size: 15px; color: var(--muted); line-height: 1.45; }
@@ -623,6 +626,14 @@
       <div class="countries" id="countryBtns"></div>
     </div>
 
+    <!-- First visit, step 2: which services do you have? -->
+    <div class="setup" id="svcPicker">
+      <h2>Welke diensten heb je?</h2>
+      <p>Tik je abonnementen aan, dan zie je enkel wat je ook echt kan kijken. Aanpassen kan altijd bij Instellingen.</p>
+      <div id="svcPickerBody"></div>
+      <div class="svc-foot"><button class="btn" id="svcDone" type="button">Klaar</button></div>
+    </div>
+
     <!-- Setup (shown only when there is no valid films list) -->
     <div class="setup" id="setup">
       <h2>Trailers</h2>
@@ -739,7 +750,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "42 (2026-12-03)";
+  const APP_VERSION = "43 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -754,6 +765,7 @@
   let REGION = "BE"; // set from state.country right after the state is loaded
   // The most used services per country: shown in Instellingen and (the free ones) switched on at the start.
   // Everything else can be found with the search box. Names are TMDB names (as in the lists).
+  const FRENCH_SERVICES = ["RTBF Auvio", "RTL Play", "Be TV Go"]; // not preselected for everybody
   const TOP_SERVICES = {
     BE: ["Netflix", "Amazon Prime Video", "Disney Plus", "HBO Max", "Streamz", "VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Be TV Go",
          "Apple TV", "Plex", "Sooner", "CineMember", "MUBI", "Crunchyroll", "Viaplay Amazon Channel", "Universal+ Amazon Channel"],
@@ -867,6 +879,7 @@
       seen: [], matches: [],
       type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, sagaSeen: [], yearFrom: null, yearTo: null,
       country: null,       // BE or NL, asked on the first visit
+      servicesDone: false, // the service picker has been shown
       tourDone: false      // the first-time tour has been shown
     };
   }
@@ -899,6 +912,7 @@
   let state = loadState();
   // Someone who already swiped before countries existed lives in Belgium (the only list there was).
   if (!state.country && (state.swipes > 0 || state.tourDone)) state.country = "BE";
+  if (!state.servicesDone && (state.swipes > 0 || state.tourDone)) state.servicesDone = true; // existing users already chose theirs
   if (state.country && COUNTRIES[state.country]) REGION = state.country; else state.country = null;
   let seen = new Set(state.seen);
 
@@ -1169,7 +1183,7 @@
     providerInfo = catalogue;
     listInfo = info;
     if (state.subs === null) {
-      state.subs = Object.entries(providerInfo).filter(([n, p]) => p.free && (TOP_SERVICES[REGION] || []).includes(n)).map(([n]) => n);
+      state.subs = Object.entries(providerInfo).filter(([n, p]) => p.free && (TOP_SERVICES[REGION] || []).includes(n) && !FRENCH_SERVICES.includes(n)).map(([n]) => n);
       saveState();
     }
     $("setup").classList.remove("show");
@@ -1181,7 +1195,10 @@
     updateSoundButton();
     updateBadge();
     applyFilter();
-    // First visit only; whoever already swiped does not need the tour.
+    if (!state.servicesDone) showServicePicker(); else maybeTour();
+  }
+  // First visit only; whoever already swiped does not need the tour.
+  function maybeTour() {
     if (new URLSearchParams(location.search).get("tour") === "1") state.tourDone = false;
     else if (state.swipes > 0 && !state.tourDone) { state.tourDone = true; saveState(); }
     if (!state.tourDone) setTimeout(startTour, 700);
@@ -1196,8 +1213,8 @@
     { target: () => $("filterBtn"), title: "Filters",
       text: "Kies hier een stemming, genre of periode, en zet bij “Nooit tonen” weg wat je niet wilt zien. Met “Alleen mijn diensten” zie je enkel wat op jouw streamingdiensten staat." },
     { target: () => document.querySelector('.tabbar [data-tab="settings"]'), title: "Jouw diensten",
-      text: "Kies bij Instellingen waar je naar kijkt: Netflix, Streamz, Disney+ of andere abonnementen. Gratis diensten staan al aan.",
-      next: "Kies mijn diensten" }
+      text: "Een abonnement erbij of eraf? Dat pas je hier altijd aan.",
+      next: "Klaar" }
   ];
   let tourStep = -1;
   function placeTour() {
@@ -1238,7 +1255,7 @@
     showTourStep(0);
   }
   $("tourNext").addEventListener("click", () => {
-    if (tourStep >= TOUR_STEPS.length - 1) endTour(true); else showTourStep(tourStep + 1);
+    if (tourStep >= TOUR_STEPS.length - 1) endTour(false); else showTourStep(tourStep + 1);
   });
   $("tourSkip").addEventListener("click", () => endTour(false));
   window.addEventListener("resize", placeTour);
@@ -1965,7 +1982,7 @@
     const p = providerInfo[name] || {};
     const on = mySubs().has(name);
     const logo = p.logo ? `<img src="${TMDB_LOGO}${esc(p.logo)}" alt="" loading="lazy">` : `<span class="logo">${esc(name.charAt(0))}</span>`;
-    const tag = p.free ? '<span class="tag">GRATIS</span>' : `<span class="tag count">${counts[name] || 0}</span>`;
+    const tag = p.free ? '<span class="tag">GRATIS</span>' : "";
     return `<button type="button" class="tile${on ? " on" : ""}" data-sub="${esc(name)}" aria-pressed="${on}">
       ${logo}<span class="name">${esc(name.replace(/ Amazon Channel\s*$/i, " (Amazon)"))}</span>${tag}</button>`;
   }
@@ -1991,11 +2008,11 @@
   }
 
   let svcCounts = {}, svcShown = new Set();
-  function renderSettings() {
+  // The tiles of the most used services of your country (+ everything you switched on) and a search box for the rest.
+  function servicesHtml() {
     const counts = {};
     allFilms.forEach(f => [...f.services, ...f.free].forEach(n => { counts[n] = (counts[n] || 0) + 1; }));
     svcCounts = counts;
-    // Shown: the most used services of your country, plus everything you switched on. The rest: use the search box.
     const top = (TOP_SERVICES[REGION] || []).filter(n => counts[n]);
     const shown = [...new Set([...top, ...(state.subs || []).filter(n => counts[n])])];
     svcShown = new Set(shown);
@@ -2003,21 +2020,26 @@
     const freeNames = shown.filter(n => providerInfo[n]?.free).sort((a, b) => rank(a) - rank(b) || counts[b] - counts[a]);
     const paidNames = shown.filter(n => !providerInfo[n]?.free).sort((a, b) => rank(a) - rank(b) || counts[b] - counts[a] || a.localeCompare(b));
     const others = Object.keys(counts).length - shown.length;
+    return `<div class="svc-block">
+        <div class="group-title">Abonnementen</div>
+        <div class="tiles">${paidNames.map(n => providerTile(n, counts)).join("")}</div>
+        <div class="group-title">Gratis in ${esc(COUNTRIES[REGION].name)}</div>
+        <div class="tiles">${freeNames.map(n => providerTile(n, counts)).join("") || '<p class="hint">Geen gratis diensten gevonden.</p>'}</div>
+        <div class="group-title">Andere dienst zoeken</div>
+        <input class="field svc-search" type="search" placeholder="Zoek uit ${others} andere diensten…" autocomplete="off" spellcheck="false">
+        <div class="tiles svc-results"></div>
+      </div>`;
+  }
+  function renderSettings() {
     const expires = listInfo ? new Date(listInfo.expiresAt).toLocaleDateString("nl-BE") : null;
 
     $("settingsBody").innerHTML = `
       <div class="group-title">Mijn diensten</div>
       <div class="group">
-        <p class="hint" style="margin-bottom:10px">Kies hier je diensten. Of je enkel die ziet, zet je aan in de filters (knop rechtsboven).</p>
+        <p class="hint" style="margin-bottom:10px">Tik aan wat je hebt. Zet “Alleen mijn diensten” aan in de filters (knop rechtsboven) om enkel dat te zien.</p>
+        ${servicesHtml()}
         <div class="group-title">Land</div>
         <div class="gchips" id="countryChips" style="margin-bottom:10px">${Object.entries(COUNTRIES).map(([cc, c]) => `<button type="button" class="gchip${cc === REGION ? " on" : ""}" data-cc="${cc}">${esc(c.name)}</button>`).join("")}</div>
-        <div class="group-title" style="margin-top:14px">Gratis in ${esc(COUNTRIES[REGION].name)}</div>
-        <div class="tiles">${freeNames.map(n => providerTile(n, counts)).join("") || '<p class="hint">Geen gratis diensten gevonden.</p>'}</div>
-        <div class="group-title">Abonnementen</div>
-        <div class="tiles">${paidNames.map(n => providerTile(n, counts)).join("")}</div>
-        <div class="group-title">Nog een dienst toevoegen</div>
-        <input class="field" id="svcSearch" type="search" placeholder="Zoek uit ${others} andere diensten…" autocomplete="off" spellcheck="false">
-        <div class="tiles" id="svcResults"></div>
       </div>
 
       <div class="group-title">Weergave</div>
@@ -2048,9 +2070,10 @@
       </p>`;
   }
 
-  $("settingsBody").addEventListener("click", e => {
+  function onServiceClick(e) {
     const tile = e.target.closest(".tile");
-    if (tile) {
+    if (!tile) return false;
+    {
       const subs = mySubs();
       const name = tile.dataset.sub;
       if (subs.has(name)) subs.delete(name); else subs.add(name);
@@ -2059,8 +2082,11 @@
       tile.classList.toggle("on", subs.has(name));
       tile.setAttribute("aria-pressed", String(subs.has(name)));
       filterDirty = true;
-      return;
+      return true;
     }
+  }
+  $("settingsBody").addEventListener("click", e => {
+    if (onServiceClick(e)) return;
     if (e.target.closest("#resetTaste")) {
       if (!confirm("Smaak wissen? Ik begin opnieuw met leren.")) return;
       state.taste = {}; state.swipes = 0; saveState(); filterDirty = true; renderSettings();
@@ -2070,12 +2096,30 @@
     }
   });
   // Search box: all other services of your country; tap one and it joins your list.
-  $("settingsBody").addEventListener("input", e => {
-    if (e.target.id !== "svcSearch") return;
+  function onServiceSearch(e) {
+    if (!e.target.classList.contains("svc-search")) return;
     const q = e.target.value.trim().toLowerCase();
     const found = !q ? [] : Object.keys(svcCounts).filter(n => !svcShown.has(n) && n.toLowerCase().includes(q))
       .sort((a, b) => svcCounts[b] - svcCounts[a]).slice(0, 12);
-    $("svcResults").innerHTML = found.length ? found.map(n => providerTile(n, svcCounts)).join("") : (q ? '<p class="hint">Niets gevonden.</p>' : "");
+    e.target.closest(".svc-block").querySelector(".svc-results").innerHTML = found.length ? found.map(n => providerTile(n, svcCounts)).join("") : (q ? '<p class="hint">Niets gevonden.</p>' : "");
+  }
+  $("settingsBody").addEventListener("input", onServiceSearch);
+  // First visit: the same tiles on their own screen, before the tour.
+  function showServicePicker() {
+    $("svcPickerBody").innerHTML = servicesHtml();
+    $("svcPicker").classList.add("show");
+    $("svcPicker").scrollTop = 0;
+  }
+  $("svcPicker").addEventListener("click", e => { onServiceClick(e); });
+  $("svcPicker").addEventListener("input", onServiceSearch);
+  $("svcDone").addEventListener("click", () => {
+    state.servicesDone = true;
+    state.onlyMine = true;
+    saveState();
+    $("svcPicker").classList.remove("show");
+    filterDirty = false;
+    applyFilter();
+    maybeTour();
   });
   $("settingsBody").addEventListener("click", e => {
     const chip = e.target.closest("#countryChips .gchip");
