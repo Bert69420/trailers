@@ -139,6 +139,9 @@
     transition: opacity 0.4s ease;
   }
   .card .preview.live { opacity: 1; }
+  /* "Hele trailer in beeld": the video is as wide as the card, so nothing (subtitles!) is cut off.
+     The poster stays visible above and below it. */
+  .card.fit .preview { top: 50%; left: 0; width: 100%; height: auto; transform: translateY(-50%); }
   .card::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 140px; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,0.55), rgba(0,0,0,0)); }
   .card .shade {
     position: absolute; inset: 0; pointer-events: none;
@@ -461,13 +464,12 @@
     </nav>
 
     <!-- Setup (shown only when there is no valid films.json) -->
-    <div class="setup show" id="setup">
+    <div class="setup" id="setup">
       <h2>Trailers</h2>
       <p>Swipe films en series, bekijk de trailer en zie waar je ze in België kunt kijken. Plak je eigen gratis TMDB API-sleutel om te starten.</p>
-      <input class="field" id="apiKey" type="password" placeholder="TMDB API key" autocomplete="off" spellcheck="false">
-      <label class="check"><input type="checkbox" id="remember"> Remember my key on this computer</label>
-      <button class="btn" id="loadLive" type="button">Start swiping</button>
-      <button class="btn ghost" id="useSamples" type="button">Try with sample films</button>
+      <input class="field" id="apiKey" type="password" placeholder="TMDB API-sleutel" autocomplete="off" spellcheck="false">
+      <label class="check"><input type="checkbox" id="remember"> Onthoud mijn sleutel op dit toestel</label>
+      <button class="btn" id="loadLive" type="button">Start met swipen</button>
       <div class="status" id="status" aria-live="polite"></div>
       <div class="error" id="error" role="alert"></div>
     </div>
@@ -499,7 +501,7 @@
       <div class="grabber"></div>
       <div class="frame-wrap" id="frameWrap"></div>
       <a class="yt-link" id="ytLink" href="#" target="_blank" rel="noopener noreferrer">Speelt niet af? Bekijk op YouTube ↗</a>
-      <button class="btn" id="trailerClose" type="button">Done</button>
+      <button class="btn" id="trailerClose" type="button">Sluiten</button>
     </div>
 
     <!-- Filter sheet: mood and "Mijn diensten" -->
@@ -543,7 +545,7 @@
    *  FREE_SERVICES          Services that are free to watch. Everything else counts as a subscription.
    * The TMDB key is NEVER stored in this file: the user types it in at runtime.
    */
-  const APP_VERSION = "5 (2026-12-03)";
+  const APP_VERSION = "6 (2026-12-03)";
   const TMDB_BASE = "https://api.themoviedb.org/3";
   const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
@@ -599,14 +601,6 @@
       any: ["Drama", "Documentary", "History", "Mystery", "War"], minRating: 7.3 }
   ];
 
-  const SAMPLE_PROVIDERS = { "Streaming A": { logo: null, free: false }, "Streaming B": { logo: null, free: false }, "Gratis Zender": { logo: null, free: true } };
-  const SAMPLE_FILMS = [
-    { type: "movie", id: 1, title: "Film One", genres: ["Thriller"], year: "2026", c: "linear-gradient(160deg,#1e3a8a,#0f172a)", services: ["Streaming A"], free: [], rating: 7.1, runtime: 108 },
-    { type: "movie", id: 2, title: "Film Two", genres: ["Romance", "Comedy"], year: "2025", c: "linear-gradient(160deg,#9d174d,#1f0a1a)", services: ["Streaming B"], free: [], inCinema: true, rating: 6.9, runtime: 96 },
-    { type: "tv", id: 3, title: "Series One", genres: ["Drama", "Crime"], year: "2024", c: "linear-gradient(160deg,#4c1d95,#0b0618)", services: ["Streaming A"], free: [], rating: 8.2, seasons: 3, runtime: 52 },
-    { type: "tv", id: 4, title: "Series Two", genres: ["Comedy"], year: "2026", c: "linear-gradient(160deg,#a16207,#422006)", services: [], free: ["Gratis Zender"], rating: 7.4, seasons: 2, runtime: 24 }
-  ];
-
   const $ = id => document.getElementById(id);
 
   // ---------- State that is remembered on this device ----------
@@ -616,6 +610,7 @@
       onlyMine: false,     // show only titles on my services
       hideCinema: false,   // hide films that are in cinemas
       sound: true, preview: true,
+      fitVideo: true,      // show the whole trailer width so subtitles are never cut off
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
@@ -684,7 +679,7 @@
   function chipsHtml(f, max = 4) {
     const mine = mySubs();
     const all = [...f.free.map(n => ({ n, free: true })), ...f.services.map(n => ({ n, free: false }))];
-    if (!all.length) return '<span class="chip muted">Not streaming in BE</span>';
+    if (!all.length) return '<span class="chip muted">Niet op streaming in België</span>';
     all.sort((a, b) => (mine.has(b.n) - mine.has(a.n)) || (b.free - a.free));
     const shown = all.slice(0, max).map(s => {
       const cls = mine.has(s.n) ? " has" : s.free ? " free" : "";
@@ -703,9 +698,9 @@
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
     let res;
     try { res = await fetch(url.toString()); }
-    catch (e) { throw new TmdbError("Could not reach TMDB. Check your connection and try again.", 0); }
-    if (res.status === 401) throw new TmdbError("TMDB did not accept this key.", 401);
-    if (!res.ok) throw new TmdbError(`TMDB error ${res.status} on ${path}`, res.status);
+    catch (e) { throw new TmdbError("Kon TMDB niet bereiken. Controleer je verbinding en probeer opnieuw.", 0); }
+    if (res.status === 401) throw new TmdbError("TMDB accepteerde deze sleutel niet.", 401);
+    if (!res.ok) throw new TmdbError(`TMDB-fout ${res.status} bij ${path}`, res.status);
     return res.json();
   }
 
@@ -762,16 +757,28 @@
       ...movies.results.filter(m => m.poster_path).slice(0, 20).map(m => ["movie", m.id]),
       ...shows.results.filter(m => m.poster_path).slice(0, 20).map(m => ["tv", m.id])
     ];
-    setStatus("Fetching trailers and availability…");
+    setStatus("Trailers en beschikbaarheid ophalen…");
     const catalogue = {};
     const loaded = await Promise.all(picks.map(async ([type, id]) => {
-      const d = await tmdb(`/${type}/${id}`, key, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" });
-      return buildTitle(type, d, cinemaSet, catalogue);
+      try {
+        const d = await tmdb(`/${type}/${id}`, key, { language: "en-US", include_video_language: "en,null", append_to_response: "videos,watch/providers" });
+        return buildTitle(type, d, cinemaSet, catalogue);
+      } catch (e) {
+        if (e.status === 401) throw e; // wrong key: stop; any other single failure just skips this title
+        return null;
+      }
     }));
-    return { list: loaded.filter(t => t.trailerKeys.length), catalogue };
+    return { list: loaded.filter(t => t && t.trailerKeys.length), catalogue };
   }
 
   // ---------- Setup screen ----------
+  function showSetup() { $("setup").classList.add("show"); }
+  function showLoading() {
+    $("emptyTitle").textContent = "Trailers laden…";
+    $("emptyText").textContent = "";
+    $("restartBtn").style.display = "none";
+    $("empty").classList.add("show");
+  }
   function setStatus(text) { $("status").textContent = text; }
   function setError(text) { $("error").textContent = text; }
 
@@ -779,10 +786,10 @@
     const btn = $("loadLive");
     btn.disabled = true;
     setError("");
-    setStatus("Loading popular films and series…");
+    setStatus("Populaire films en series laden…");
     try {
       const { list, catalogue } = await fetchLive(key);
-      if (!list.length) throw new TmdbError("No films with trailers were found.", 0);
+      if (!list.length) throw new TmdbError("Geen films met trailer gevonden.", 0);
       if ($("remember").checked) saveKey(key); else forgetKey();
       startApp(list, catalogue, null);
     } catch (err) {
@@ -796,34 +803,32 @@
 
   $("loadLive").addEventListener("click", () => {
     const key = $("apiKey").value.trim();
-    if (!key) { setError("Paste your TMDB API key first."); return; }
+    if (!key) { setError("Plak eerst je TMDB-sleutel."); return; }
     loadLive(key);
-  });
-  $("useSamples").addEventListener("click", () => {
-    setError(""); setStatus("");
-    startApp(SAMPLE_FILMS.map(f => ({ ...f })), SAMPLE_PROVIDERS, null);
   });
 
   // Use the saved list (films.json) as long as it has not expired.
   async function loadSnapshot() {
     try {
       const res = await fetch(SNAPSHOT_URL, { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) { showSetup(); return; }
       const data = await res.json();
       const expires = new Date(data.expiresAt);
       if (!(expires > new Date())) {
-        setError(`The shared film list expired on ${expires.toLocaleDateString("en-GB")}. Use your own TMDB key to keep swiping.`);
+        setError(`De gedeelde lijst is verlopen op ${expires.toLocaleDateString("nl-BE")}. Gebruik je eigen TMDB-sleutel om verder te swipen.`);
+        showSetup();
         return;
       }
-      if (!Array.isArray(data.films) || !data.films.length) return;
+      if (!Array.isArray(data.films) || !data.films.length) { showSetup(); return; }
       startApp(data.films, data.providers || {}, { generatedAt: data.generatedAt, expiresAt: data.expiresAt });
-    } catch (e) { /* no snapshot (for example opened from file://): the key form stays */ }
+    } catch (e) { showSetup(); /* no snapshot (for example opened from file://): the key form shows */ }
   }
 
   // Start: a key remembered on this computer wins, otherwise the shared film list.
   (function autoStart() {
     const saved = readSavedKey();
-    if (!saved) { loadSnapshot(); return; }
+    if (!saved) { showLoading(); loadSnapshot(); return; }
+    showSetup();
     $("apiKey").value = saved;
     $("remember").checked = true;
     loadLive(saved);
@@ -974,17 +979,19 @@
   $("fClose").addEventListener("click", closeFilter);
 
   // ---------- Cards ----------
-  function previewHtml(key) {
+  function previewUrl(key) {
     const k = encodeURIComponent(key);
-    const src = `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}` +
+    return `https://www.youtube.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}` +
       `&start=${PREVIEW_START}${PREVIEW_END > 0 ? `&end=${PREVIEW_END}` : ""}&playsinline=1&modestbranding=1&rel=0&disablekb=1&cc_load_policy=1` +
       `&iv_load_policy=3&fs=0&enablejsapi=1`;
-    return `<iframe class="preview" src="${src}" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>`;
+  }
+  function previewHtml(key) {
+    return `<iframe class="preview" src="${previewUrl(key)}" allow="autoplay; encrypted-media" tabindex="-1" aria-hidden="true"></iframe>`;
   }
 
   function cardHtml(f, isTop) {
     return `
-      ${isTop && state.preview && f.trailerKeys.length ? previewHtml(f.trailerKeys[0]) : ""}
+      ${isTop && state.preview && !matchOpen() && f.trailerKeys.length ? previewHtml(f.trailerKeys[0]) : ""}
       <div class="shade"></div>
       <div class="stamp like">LIKE</div>
       <div class="stamp nope">NOPE</div>
@@ -1003,8 +1010,9 @@
     const card = document.createElement("div");
     card.className = "card";
     // Solid #222 under the poster so cards behind never show through while it loads.
-    card.style.background = f.poster ? `#222 url("${f.poster}") center / cover no-repeat` : f.c;
+    card.style.background = `#222 url("${f.poster}") center / cover no-repeat`;
     card.style.zIndex = 10 - depth;
+    card.classList.toggle("fit", state.fitVideo);
     card.innerHTML = cardHtml(f, depth === 0);
 
     if (depth > 0) {
@@ -1090,7 +1098,7 @@
     if (next >= keys.length) { frame.classList.remove("live"); return; }
     frame.dataset.keyIndex = String(next);
     delete frame.dataset.seen;
-    frame.src = previewHtml(keys[next]).match(/src="([^"]+)"/)[1].replace(/&amp;/g, "&");
+    frame.src = previewUrl(keys[next]);
   }
 
   function previewCommand(frame, func) {
@@ -1211,6 +1219,7 @@
     $("matchBadge").classList.toggle("show", state.matches.length > 0);
   }
   let matchFilm = null;
+  const matchOpen = () => $("match").classList.contains("show");
   // Small burst of hearts and dots behind the poster. Pure CSS animation, nothing is loaded.
   function burstConfetti() {
     const colors = ["#ff375f", "#ffd60a", "#30d158", "#8b7bff", "#ffffff"];
@@ -1226,8 +1235,8 @@
     matchFilm = f;
     const mine = mySubs();
     const onMine = [...f.free, ...f.services].some(n => mine.has(n));
-    $("matchBg").style.background = f.poster ? `url("${f.poster}") center / cover no-repeat` : f.c;
-    $("matchPoster").style.background = f.poster ? `#222 url("${f.poster}") center / cover no-repeat` : f.c;
+    $("matchBg").style.background = `url("${f.poster}") center / cover no-repeat`;
+    $("matchPoster").style.background = `#222 url("${f.poster}") center / cover no-repeat`;
     $("matchFilm").textContent = f.title;
     $("matchMeta").textContent = [f.type === "tv" ? "Serie" : "Film", f.genres.slice(0, 2).map(genreLabel).join(" · "), f.year].filter(Boolean).join(" · ");
     $("matchWhere").textContent = onMine ? "Kijk het op jouw diensten" : f.free.length ? "Gratis te kijken" : f.services.length ? "Beschikbaar op" : "";
@@ -1236,7 +1245,8 @@
     try { navigator.vibrate && navigator.vibrate(25); } catch (e) { /* not supported */ }
     $("match").classList.add("show");
   }
-  $("matchClose").addEventListener("click", () => $("match").classList.remove("show"));
+  function closeMatch() { $("match").classList.remove("show"); render(); } // render() starts the next trailer
+  $("matchClose").addEventListener("click", closeMatch);
   $("matchTrailer").addEventListener("click", () => { if (matchFilm) openTrailer(matchFilm.trailerKeys); });
   $("matchToList").addEventListener("click", () => { $("match").classList.remove("show"); showTab("matches"); });
 
@@ -1318,6 +1328,7 @@
       <div class="group-title">Weergave</div>
       <div class="group">
         ${switchRow("preview", "Trailer op de kaart", "Speelt de trailer meteen af. Zet uit voor enkel de poster (en geen reclame van YouTube).")}
+        ${switchRow("fitVideo", "Hele trailer in beeld", "Zo vallen ondertitels nooit buiten het scherm. Uit: de trailer vult de hele kaart en de zijkanten worden afgesneden.")}
         ${switchRow("sound", "Geluid", "Aan na je eerste tik op het scherm.")}
         ${switchRow("hideCinema", "Verberg films in de cinema", "Voor wie thuis kijkt.")}
       </div>
@@ -1371,7 +1382,7 @@
     saveState();
     if (pref === "onlyMine") updateMineButton();
     if (pref === "sound") updateSoundButton();
-    if (["onlyMine", "hideCinema", "showSeen", "preview"].includes(pref)) filterDirty = true;
+    if (["onlyMine", "hideCinema", "showSeen", "preview", "fitVideo"].includes(pref)) filterDirty = true;
   });
 
   // ---------- Tabs ----------
