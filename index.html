@@ -310,14 +310,18 @@
     display: flex; justify-content: center; align-items: center; gap: 26px; z-index: 10;
   }
   .round {
-    width: 66px; height: 66px; border-radius: 50%; border: none; background: var(--surface);
-    font-size: 28px; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
-    transition: transform 0.15s ease; display: flex; align-items: center; justify-content: center;
+    width: 66px; height: 66px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.12); color: #fff;
+    background: linear-gradient(160deg, #2a2a2e, #161618);
+    font-size: 28px; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease; display: flex; align-items: center; justify-content: center;
   }
   .round:active { transform: scale(0.9); }
-  .round.nope { color: var(--nope); }
-  .round.like { color: var(--like); }
-  .round.small { width: 44px; height: 44px; font-size: 18px; }
+  /* Pass and like carry their colour: a tinted glass button with a coloured ring and a soft glow. */
+  .round.nope { color: var(--nope); border-color: rgba(255,69,58,0.5); background: linear-gradient(160deg, rgba(255,69,58,0.22), rgba(255,69,58,0.06)); box-shadow: 0 8px 26px rgba(255,69,58,0.25), inset 0 1px 0 rgba(255,255,255,0.1); }
+  .round.like { color: var(--like); border-color: rgba(48,209,88,0.5); background: linear-gradient(160deg, rgba(48,209,88,0.22), rgba(48,209,88,0.06)); box-shadow: 0 8px 26px rgba(48,209,88,0.25), inset 0 1px 0 rgba(255,255,255,0.1); }
+  .round.nope:active { background: var(--nope); color: #fff; }
+  .round.like:active { background: var(--like); color: #fff; }
+  .round.small { width: 44px; height: 44px; font-size: 18px; color: rgba(255,255,255,0.85); }
 
   /* ---------- First-time tour ---------- */
   .tour { position: absolute; inset: 0; z-index: 45; display: none; }
@@ -726,7 +730,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "39 (2026-12-03)";
+  const APP_VERSION = "40 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
