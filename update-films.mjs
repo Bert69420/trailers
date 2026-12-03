@@ -6,7 +6,7 @@
 // Constants
 //   PAGES            pages (20 titles each) per list, per type (movie / tv)
 //   CINEMA_PAGES     pages of films currently in Belgian cinemas (marked inCinema)
-//   BE_PROVIDERS     Belgian services we always fetch extra titles for (TMDB provider ids)
+//   beProviders()    every Belgian service TMDB lists is fetched; BIG_PROVIDERS get more pages
 //   GENRES           extra pages per genre (TMDB genre ids) for variety
 //   FREE_SERVICES    services we treat as free to watch (free, or free with ads / an account).
 //                    Everything else is a paid subscription, even if TMDB lists it under "free".
@@ -26,23 +26,31 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
 const REGION = "BE";
-const PAGES = { all: 25, free: 10, provider: 8, genre: 5, dutch: 12 };
+const PAGES = { all: 60, free: 20, provider: 10, bigProvider: 30, genre: 12, dutch: 15 };
 // Extra titles per genre so that moods such as romance or horror have enough to show.
 const GENRES = {
   movie: [10749, 27, 35, 99, 10751, 16, 53, 9648, 878, 18],
   tv: [35, 18, 9648, 80, 16, 99, 10765, 10759, 10764]
 };
 const CINEMA_PAGES = 2;
-const BE_PROVIDERS = { "VRT MAX": 312, "VTM GO": 1909, "RTBF Auvio": 461, "RTL Play": 572, "Streamz": 1857 };
+// Every service TMDB lists for Belgium is fetched (see beProviders()); these big catalogues get more pages.
+const BIG_PROVIDERS = new Set([8, 119, 337, 1899, 1857, 538, 350, 461, 312, 572, 311]); // Netflix, Prime, Disney+, HBO Max, Streamz, Plex, Apple TV, Auvio, VRT MAX, RTL Play, Be TV Go
+// Rent/buy-only stores and an empty entry: they never give "flatrate / free / ads" titles.
+const SKIP_PROVIDERS = new Set([2, 10, 2330]);
 // TMDB calls Streamz "Telenet" (it carries the HBO catalogue and Streamz originals such as Callboys).
-const PROVIDER_ALIAS = { "Telenet": "Streamz" };
+// "X via Amazon Channel" is the same subscription as X: merge them, so "only my services" works for both.
+const PROVIDER_ALIAS = {
+  "Telenet": "Streamz",
+  "HBO Max Amazon Channel": "HBO Max", "Crunchyroll Amazon Channel": "Crunchyroll", "MUBI Amazon Channel": "MUBI",
+  "Apple TV Amazon Channel": "Apple TV", "Hayu Amazon Channel": "Hayu"
+};
 const aliased = p => ({ ...p, provider_name: PROVIDER_ALIAS[p.provider_name] || p.provider_name });
 const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
-const MAX_MOVIES = 1800;
-const MAX_TV = 900;
+const MAX_MOVIES = 6000;
+const MAX_TV = 2500;
 const MIN_SAGA = 3; // a saga with at least this many titles is kept whole
 const EXPIRES_DAYS = 14;
-const PARALLEL = 8;
+const PARALLEL = 12;
 
 const headers = process.env.TMDB_TOKEN ? { Authorization: `Bearer ${process.env.TMDB_TOKEN}` } : {};
 
@@ -152,7 +160,7 @@ function buildTitle(type, d, cinemaSet) {
   [...flat, ...freeish].forEach(rememberProvider);
   // Free = a free service listed under flatrate, free or ads.
   const freeNames = [...new Set([...flat, ...freeish].map(p => p.provider_name).filter(n => FREE_SERVICES.has(n)))];
-  const services = flat.map(p => p.provider_name).filter(n => !freeNames.includes(n));
+  const services = [...new Set(flat.map(p => p.provider_name))].filter(n => !freeNames.includes(n));
   const runtime = type === "movie" ? d.runtime : (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || null);
   return {
     type,
@@ -179,21 +187,30 @@ function buildTitle(type, d, cinemaSet) {
   };
 }
 
+// All streaming services TMDB knows for Belgium (movies and series together).
+async function beProviders() {
+  const lists = await Promise.all(["movie", "tv"].map(t => tmdb(`/watch/providers/${t}`, { watch_region: REGION })));
+  const byId = new Map();
+  for (const l of lists) for (const p of l.results || []) if (!SKIP_PROVIDERS.has(p.provider_id)) byId.set(p.provider_id, p.provider_name);
+  return [...byId.entries()];
+}
+
 async function collect(type, max, cinemaSet) {
   const monetization = { with_watch_monetization_types: "flatrate|free|ads", watch_region: REGION };
   const base = { ...monetization, sort_by: "popularity.desc", "vote_count.gte": type === "movie" ? 100 : 50 };
-  const idLists = [
-    await listIds(type, `/discover/${type}`, base, PAGES.all),
-    await listIds(type, `/discover/${type}`, { ...base, with_watch_monetization_types: "free|ads" }, PAGES.free)
+  const jobs = [
+    { params: base, pages: PAGES.all },
+    { params: { ...base, with_watch_monetization_types: "free|ads" }, pages: PAGES.free }
   ];
-  for (const genre of GENRES[type]) {
-    idLists.push(await listIds(type, `/discover/${type}`, { ...base, with_genres: genre }, PAGES.genre));
-  }
-  for (const id of Object.values(BE_PROVIDERS)) {
-    idLists.push(await listIds(type, `/discover/${type}`, { ...base, "vote_count.gte": 10, with_watch_providers: id }, PAGES.provider));
+  for (const genre of GENRES[type]) jobs.push({ params: { ...base, with_genres: genre }, pages: PAGES.genre });
+  const bePs = await beProviders();
+  console.log(`${type}: ${bePs.length} Belgian services`);
+  for (const [id] of bePs) {
+    jobs.push({ params: { ...base, "vote_count.gte": 3, with_watch_providers: id }, pages: BIG_PROVIDERS.has(id) ? PAGES.bigProvider : PAGES.provider });
   }
   // Dutch-language titles (Flikken, F.C. De Kampioenen, Thuis…): few votes, so they would never make the popularity lists.
-  idLists.push(await listIds(type, `/discover/${type}`, { ...base, "vote_count.gte": 3, with_original_language: "nl" }, PAGES.dutch));
+  jobs.push({ params: { ...base, "vote_count.gte": 3, with_original_language: "nl" }, pages: PAGES.dutch });
+  const idLists = await mapLimit(jobs, j => listIds(type, `/discover/${type}`, j.params, j.pages));
   if (type === "movie") idLists.push(await listIds(type, "/movie/now_playing", { region: REGION }, CINEMA_PAGES));
   const ids = [...new Set(idLists.flat())];
   console.log(`${type}: ${ids.length} candidates, fetching details…`);
