@@ -9,6 +9,10 @@ Link: https://bert69420.github.io/trailers/
 - [ ] Controleren op een echte iPhone en Android: ondertitels, geluid na de eerste tik, play-tekens in de preview.
 - [ ] Vervaldatum van `films.json`: 17 december 2026. Daarna nieuwe lijst maken met `node update-films.mjs`.
 
+## Bekende beperkingen
+- iPhone/Safari: de trailer start niet vanzelf op de kaart (alleen de poster). De knop "▶ Trailer" werkt wel, met geluid. Mogelijke oplossing later: één vaste YouTube-speler die van trailer wisselt (dan blijft geluid aan na de eerste tik).
+- Sommige titels hebben alleen trailers die in België niet afspelen (bijv. Bob's Burgers: enkel Britse uploads). Oplossing: YouTube Data API-sleutel om te controleren en te vervangen.
+
 ## Accounts (in onderzoek)
 - [ ] Kiezen: Supabase (aanbevolen) of andere login. Zie het voorstel in de chat. Nu is er bewust geen account.
 
