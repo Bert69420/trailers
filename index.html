@@ -713,7 +713,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "31 (2026-12-03)";
+  const APP_VERSION = "32 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -762,8 +762,12 @@
     { id: "reality", label: "Reality", all: ["Reality"] }
   ];
   // Genres you never want to see ("Nooit tonen"): one match anywhere in the title's genres removes it.
-  const EXCLUDABLE = () => GENRE_FILTERS.filter(g => g.id !== "romcom");
-  const excluded = f => state.exclude.some(id => (GENRE_FILTERS.find(x => x.id === id)?.all || []).some(n => f.genres.includes(n)));
+  // "Anime" is not a TMDB genre: animation whose original language is Japanese. Off by default.
+  const ANIME = { id: "anime", label: "Anime", test: f => f.genres.includes("Animation") && f.lang === "ja" };
+  const EXCLUDABLE = () => [ANIME, ...GENRE_FILTERS.filter(g => g.id !== "romcom")];
+  const excludeLabel = id => EXCLUDABLE().find(x => x.id === id)?.label;
+  const excluded = f => state.exclude.some(id =>
+    id === "anime" ? ANIME.test(f) : (GENRE_FILTERS.find(x => x.id === id)?.all || []).some(n => f.genres.includes(n)));
   const genreFits = (f, ids) => {
     const wanted = [...new Set(ids.flatMap(id => GENRE_FILTERS.find(x => x.id === id)?.all || []))];
     return !wanted.length || (wanted.every(n => f.genres.includes(n)) && wanted.includes(f.genres[0]));
@@ -828,7 +832,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genres: [], exclude: [], saga: null, sagaSeen: [], decade: null,
+      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, saga: null, sagaSeen: [], decade: null,
       tourDone: false      // the first-time tour has been shown
     };
   }
@@ -841,6 +845,7 @@
         if (!Array.isArray(saved.genres)) saved.genres = saved.genre && saved.genre !== "all" ? [saved.genre] : [];
         delete saved.genre;
         if (!Array.isArray(saved.exclude)) saved.exclude = [];
+        if (!saved.animeDefault) { saved.animeDefault = true; if (!saved.exclude.includes("anime")) saved.exclude.push("anime"); } // anime starts excluded; you can switch it back on
         if (!Array.isArray(saved.sagaSeen)) saved.sagaSeen = [];
         return { ...defaultState(), ...saved };
       }
@@ -1375,7 +1380,7 @@
     filterDirty = true;
   });
   $("fReset").addEventListener("click", () => {
-    Object.assign(state, { mood: "foryou", genres: [], exclude: [], saga: null, sagaSeen: [], decade: null, onlyMine: false });
+    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], saga: null, sagaSeen: [], decade: null, onlyMine: false });
     saveState();
     renderMoods(); renderGenres(); renderExcludes(); renderSagas(); renderDecades(); updateMineButton();
     filterDirty = true;
@@ -1392,11 +1397,11 @@
     if (picked.length) parts.push(picked.join(" + "));
     if (saga) parts.push(saga);
     if (state.decade !== null) parts.push(decadeLabel(state.decade));
-    const banned = state.exclude.map(id => GENRE_FILTERS.find(x => x.id === id)?.label).filter(Boolean);
+    const banned = state.exclude.filter(id => id !== "anime").map(excludeLabel).filter(Boolean); // anime is the default, not worth a label
     if (banned.length) parts.push("zonder " + banned.join(", ").toLowerCase());
     if (state.onlyMine) parts.push("Mijn diensten");
     $("moodLabel").textContent = parts.join(" · ");
-    const any = state.mood !== "foryou" || state.onlyMine || picked.length > 0 || banned.length > 0 || !!saga || state.decade !== null;
+    const any = state.mood !== "foryou" || state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || !!saga || state.decade !== null;
     $("filterBtn").classList.toggle("active", any);
     $("fReset").hidden = !any;
     // The button says how many titles you get, so you see what a choice does before you close the sheet.
