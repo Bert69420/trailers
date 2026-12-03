@@ -271,6 +271,7 @@
   .yt-host.live #ytPlayer { opacity: 1; }
   .yt-host.cover #ytPlayer { top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); }
   /* Slight zoom, anchored at the bottom edge: the sides and top are cropped a little, the subtitles stay. */
+  .yt-host.cinema.plain #ytPlayer { transform: none; }
   .yt-host.cinema #ytPlayer { top: 0; left: 0; width: 100%; height: 100%; transform: scale(var(--player-zoom, 1.2)); transform-origin: 50% 100%; }
 
   /* Cards of subtitled titles (.cinema) and the transparent top card (.overlay) */
@@ -707,10 +708,12 @@
   // Other titles get the 16:9 window with a slight zoom and subtitles. "xx" = no spoken language.
   const NO_SUBTITLES_LANGS = ["en", "nl", "xx"];
   const needsSubs = f => !!f.lang && !NO_SUBTITLES_LANGS.includes(f.lang);
+  // 16:9 window (subtitled titles, or everything when "Volledig beeld" is on) versus a video that fills the card.
+  const windowLayout = f => needsSubs(f) || state.fullFrame;
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "30 (2026-12-03)";
+  const APP_VERSION = "31 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -821,7 +824,7 @@
       subs: null,          // chosen services; null = not chosen yet (then all free services are preselected)
       onlyMine: false,     // show only titles on my services
       hideCinema: false,   // hide films that are in cinemas
-      sound: true, preview: true,
+      sound: true, preview: true, fullFrame: false,
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
@@ -1479,7 +1482,7 @@
 
   function cardHtml(f) {
     if (f.isSaga) return sagaCardHtml(f);
-    if (needsSubs(f)) return cinemaCardHtml(f);
+    if (windowLayout(f)) return cinemaCardHtml(f);
     return `
       <div class="shade"></div>
       <div class="stamp like">LIKE</div>
@@ -1500,7 +1503,7 @@
     // Solid #222 under the poster so cards behind never show through while it loads.
     if (f.isSaga) {
       card.classList.add("sagacard");
-    } else if (needsSubs(f)) {
+    } else if (windowLayout(f)) {
       card.classList.add("cinema");
       card.style.setProperty("--poster", `url("${f.poster}")`);
     } else {
@@ -1646,9 +1649,11 @@
   function setHostMode(f) {
     const h = hostEl();
     ytSubs = needsSubs(f);
+    const win = windowLayout(f);
     h.classList.remove("off");
-    h.classList.toggle("cinema", ytSubs);
-    h.classList.toggle("cover", !ytSubs);
+    h.classList.toggle("cinema", win);
+    h.classList.toggle("cover", !win);
+    h.classList.toggle("plain", win && !ytSubs); // whole picture, no zoom
     h.style.setProperty("--poster", `url("${f.poster}")`);
   }
   // Subtitles on for foreign titles, off when the video fills the card (YouTube's own switch; if it
@@ -1962,6 +1967,7 @@
       <div class="group-title">Weergave</div>
       <div class="group">
         ${switchRow("preview", "Trailer op de kaart", "Speelt de trailer meteen af. YouTube kan zelf reclame tonen; zet dit uit voor enkel de poster, zonder reclame.")}
+        ${switchRow("fullFrame", "Trailer in volledig beeld", "Toont de hele trailer in een 16:9 venster, niet ingezoomd. Uit = schermvullend.")}
         ${switchRow("sound", "Geluid", "Aan na je eerste tik op het scherm.")}
         ${switchRow("hideCinema", "Verberg films in de cinema", "Voor wie thuis kijkt.")}
       </div>
@@ -2015,7 +2021,7 @@
     saveState();
     if (pref === "onlyMine") updateMineButton();
     if (pref === "sound") updateSoundButton();
-    if (["onlyMine", "hideCinema", "showSeen", "preview"].includes(pref)) filterDirty = true;
+    if (["onlyMine", "hideCinema", "showSeen", "preview", "fullFrame"].includes(pref)) filterDirty = true;
   });
 
   // ---------- Tabs ----------
