@@ -249,6 +249,27 @@
   .round.like { color: var(--like); }
   .round.small { width: 44px; height: 44px; font-size: 18px; }
 
+  /* ---------- First-time tour ---------- */
+  .tour { position: absolute; inset: 0; z-index: 45; display: none; }
+  .tour.show { display: block; }
+  .tour-ring {
+    position: absolute; border-radius: 22px; pointer-events: none;
+    box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px rgba(0, 0, 0, 0.78);
+    transition: top 0.35s ease, left 0.35s ease, width 0.35s ease, height 0.35s ease;
+  }
+  .tour-card {
+    position: absolute; left: 20px; right: 20px; padding: 18px 18px 14px; border-radius: 20px;
+    background: #1c1c1e; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+  }
+  .tour-card h3 { font-size: 18px; margin-bottom: 6px; }
+  .tour-card p { font-size: 15px; line-height: 1.4; color: var(--muted); }
+  .tour-foot { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .tour-dots { display: flex; gap: 6px; flex: 1; }
+  .tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+  .tour-dots i.on { background: var(--accent); }
+  .tour-skip { border: none; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 8px 6px; cursor: pointer; }
+  .tour-next { border: none; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 700; padding: 10px 18px; cursor: pointer; }
+
   /* ---------- Tab bar ---------- */
   .tabbar {
     position: absolute; left: 0; right: 0; bottom: 0; height: 84px; padding: 8px 22px 24px;
@@ -562,6 +583,20 @@
       <button class="btn" id="fClose" type="button">Klaar</button>
     </div>
 
+    <!-- First-time tour -->
+    <div class="tour" id="tour" role="dialog" aria-label="Uitleg">
+      <div class="tour-ring" id="tourRing"></div>
+      <div class="tour-card" id="tourCard">
+        <h3 id="tourTitle"></h3>
+        <p id="tourText"></p>
+        <div class="tour-foot">
+          <div class="tour-dots" id="tourDots"></div>
+          <button class="tour-skip" id="tourSkip" type="button">Later</button>
+          <button class="tour-next" id="tourNext" type="button">Volgende</button>
+        </div>
+      </div>
+    </div>
+
     <div class="home-indicator"></div>
   </div>
 </div>
@@ -595,7 +630,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "18 (2026-12-03)";
+  const APP_VERSION = "19 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -694,7 +729,8 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genre: "all"
+      type: "movie", mood: "foryou", genre: "all",
+      tourDone: false      // the first-time tour has been shown
     };
   }
   function loadState() {
@@ -935,7 +971,67 @@
     updateSoundButton();
     updateBadge();
     applyFilter();
+    // First visit only; whoever already swiped does not need the tour.
+    if (new URLSearchParams(location.search).get("tour") === "1") state.tourDone = false;
+    else if (state.swipes > 0 && !state.tourDone) { state.tourDone = true; saveState(); }
+    if (!state.tourDone) setTimeout(startTour, 700);
   }
+
+  // ---------- First-time tour ----------
+  // Three short pop-ups on the first visit: swiping, the filter button, and "Instellingen" for your services.
+  // ?tour=1 shows it again.
+  const TOUR_STEPS = [
+    { target: () => document.querySelector(".controls"), title: "Swipe of tik",
+      text: "Veeg een kaart naar rechts als je het wilt zien, naar links als niet. Of gebruik de knoppen ♥ en ✕." },
+    { target: () => $("filterBtn"), title: "Filters",
+      text: "Kies hier een stemming of genre (horror, actie, romcom, animatie…). Met “Alleen mijn diensten” zie je enkel wat op jouw streamingdiensten staat." },
+    { target: () => document.querySelector('.tabbar [data-tab="settings"]'), title: "Jouw diensten",
+      text: "Kies bij Instellingen waar je naar kijkt: Netflix, Streamz, Disney+ of andere abonnementen. Gratis diensten staan al aan.",
+      next: "Kies mijn diensten" }
+  ];
+  let tourStep = -1;
+  function placeTour() {
+    if (tourStep < 0) return;
+    const step = TOUR_STEPS[tourStep];
+    const t = step.target();
+    const base = $("screen").getBoundingClientRect();
+    const r = t.getBoundingClientRect();
+    const pad = 8;
+    const ring = $("tourRing"), card = $("tourCard");
+    ring.style.left = `${r.left - base.left - pad}px`;
+    ring.style.top = `${r.top - base.top - pad}px`;
+    ring.style.width = `${r.width + pad * 2}px`;
+    ring.style.height = `${r.height + pad * 2}px`;
+    const below = r.top - base.top < base.height / 2;
+    card.style.top = below ? `${r.bottom - base.top + pad + 14}px` : "auto";
+    card.style.bottom = below ? "auto" : `${base.bottom - r.top + pad + 14}px`;
+  }
+  function showTourStep(i) {
+    tourStep = i;
+    const step = TOUR_STEPS[i];
+    $("tourTitle").textContent = step.title;
+    $("tourText").textContent = step.text;
+    $("tourNext").textContent = step.next || "Volgende";
+    $("tourDots").innerHTML = TOUR_STEPS.map((_, k) => `<i${k === i ? ' class="on"' : ""}></i>`).join("");
+    placeTour();
+  }
+  function endTour(openSettings) {
+    tourStep = -1;
+    $("tour").classList.remove("show");
+    state.tourDone = true;
+    saveState();
+    if (openSettings) showTab("settings");
+  }
+  function startTour() {
+    if (tourStep >= 0 || tab !== "discover") return;
+    $("tour").classList.add("show");
+    showTourStep(0);
+  }
+  $("tourNext").addEventListener("click", () => {
+    if (tourStep >= TOUR_STEPS.length - 1) endTour(true); else showTourStep(tourStep + 1);
+  });
+  $("tourSkip").addEventListener("click", () => endTour(false));
+  window.addEventListener("resize", placeTour);
 
   // ---------- Filters, moods and taste ----------
   function fitsMood(f, mood) {
