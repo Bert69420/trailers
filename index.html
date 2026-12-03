@@ -439,6 +439,13 @@
   .setup { position: absolute; inset: 0; background: var(--bg); z-index: 30; padding: 130px 30px 90px; display: none; flex-direction: column; gap: 14px; overflow-y: auto; }
   .setup.show { display: flex; }
   #country { z-index: 35; }
+  .iab { display: none; position: absolute; left: 10px; right: 10px; top: calc(var(--safe-top) + 10px); z-index: 60; padding: 12px; border-radius: 16px; background: #fff; color: #000; align-items: center; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+  .iab.show { display: flex; }
+  .screen.has-iab .setup { padding-top: calc(var(--safe-top) + 175px) !important; }
+  .iab-text { flex: 1; font-size: 12.5px; line-height: 1.35; color: #3a3a3c; }
+  .iab-text b { display: block; font-size: 14px; color: #000; margin-bottom: 2px; }
+  .iab-copy { flex: none; border: none; border-radius: 999px; padding: 10px 14px; background: var(--accent); color: #fff; font: 700 13px var(--font); cursor: pointer; }
+  .iab-x { flex: none; border: none; background: none; font-size: 24px; line-height: 1; color: #8e8e93; cursor: pointer; padding: 0 2px; }
   #svcPicker { z-index: 36; padding-bottom: 0; gap: 8px; }
   .svc-foot { position: sticky; bottom: 0; margin: 10px -30px 0; padding: 16px 30px calc(var(--safe-bottom) + 34px); background: linear-gradient(to bottom, rgba(0,0,0,0), #000 30%); }
   .countries { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
@@ -619,6 +626,13 @@
       </button>
     </nav>
 
+    <!-- Opened inside Messenger / Instagram / Facebook: ask to continue in the real browser -->
+    <div class="iab" id="iab" role="alert">
+      <div class="iab-text"><b>Open dit in Safari of Chrome</b>Kopieer de link en plak hem in je browser. Daar werken trailers en geluid beter.</div>
+      <button type="button" class="iab-copy" id="iabCopy">Kopieer link</button>
+      <button type="button" class="iab-x" id="iabX" aria-label="Sluiten">×</button>
+    </div>
+
     <!-- First visit: where do you live? (decides which streaming services you get) -->
     <div class="setup" id="country">
       <h2>Waar woon je?</h2>
@@ -750,7 +764,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "43 (2026-12-03)";
+  const APP_VERSION = "44 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1151,6 +1165,25 @@
     $("remember").checked = true;
     loadLive(saved);
   }
+  // Messenger, Instagram and Facebook open links in their own mini browser: trailers with sound and saved choices
+  // work worse there. Ask the visitor to copy the link into Safari or Chrome. (?iab=1 shows the bar for testing.)
+  if (/FBAN|FBAV|FB_IAB|Messenger|Instagram|Snapchat|TikTok|Line\//i.test(navigator.userAgent) || new URLSearchParams(location.search).get("iab") === "1") {
+    $("iab").classList.add("show");
+    $("screen").classList.add("has-iab");
+  }
+  $("iabX").addEventListener("click", () => { $("iab").classList.remove("show"); $("screen").classList.remove("has-iab"); });
+  $("iabCopy").addEventListener("click", async () => {
+    const link = location.origin + location.pathname;
+    let ok = false;
+    try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {
+      try { // older in-app browsers: copy through a temporary field
+        const t = document.createElement("textarea");
+        t.value = link; t.style.position = "fixed"; t.style.opacity = "0";
+        document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove();
+      } catch (e2) { ok = false; }
+    }
+    $("iabCopy").textContent = ok ? "Gekopieerd ✓" : "Kopieer: " + link.replace(/^https?:\/\//, "");
+  });
   // The first visit starts with the country question.
   function showCountry() {
     $("countryBtns").innerHTML = Object.entries(COUNTRIES).map(([cc, c]) => `<button class="btn" type="button" data-cc="${cc}">${esc(c.name)}</button>`).join("");
