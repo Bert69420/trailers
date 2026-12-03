@@ -646,7 +646,6 @@
     <div class="sheet fsheet" id="fSheet" role="dialog" aria-label="Filters">
       <div class="grabber"></div>
       <div class="fsheet-head"><h3>Filters</h3><button class="link-btn" id="fReset" type="button" hidden>Wis alles</button></div>
-      <div id="sagaBlock"><h4>Saga bezig</h4><div class="hscroll" id="sagas"></div></div>
       <h4>Stemming</h4>
       <div class="moodgrid" id="moods"></div>
       <h4>Genre (kies er meerdere)</h4>
@@ -713,7 +712,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "36 (2026-12-03)";
+  const APP_VERSION = "37 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -818,7 +817,6 @@
   const isNew = f => !!f.newSeason || (!!f.firstSeen && Date.now() - new Date(f.firstSeen).getTime() <= NEW_DAYS * 86400000);
   const decadeOf = f => Math.max(1960, Math.floor(Number(f.year) / 10) * 10); // 1960 = "up to 69"
   const decadeLabel = d => (d === 1960 ? "Tot 69" : `${String(d).slice(2)}s`);
-  const SAGA_MIN = 3; // a saga needs this many titles in the list
 
   const $ = id => document.getElementById(id);
 
@@ -833,7 +831,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, saga: null, sagaSeen: [], decade: null,
+      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, sagaSeen: [], decade: null,
       tourDone: false      // the first-time tour has been shown
     };
   }
@@ -1124,7 +1122,6 @@
     syncType();
     renderMoods();
     renderGenres(); renderExcludes();
-    renderSagas();
     renderDecades();
     updateMineButton();
     updateSoundButton();
@@ -1211,7 +1208,6 @@
     if (state.hideCinema && f.inCinema) return false;
     if (!genreFits(f, state.genres)) return false;
     if (state.exclude.length && excluded(f)) return false;
-    if (state.saga && f.collection?.id !== state.saga) return false;
     if (state.decade !== null && decadeOf(f) !== state.decade) return false;
     if (!state.showSeen && seen.has(filmKey(f))) return false;
     if (state.onlyMine) {
@@ -1233,40 +1229,50 @@
     return tasteScore(f) + quality + (1 - f._rank) * 0.25 + f._r * SURPRISE;
   }
   const byScore = (a, b) => deckScore(b) - deckScore(a);
-  const byYear = (a, b) => Number(a.year) - Number(b.year) || a.id - b.id; // a saga is swiped in release order
-  const deckOrder = () => (state.saga ? byYear : byScore);
+  const byYear = (a, b) => Number(a.year) - Number(b.year) || a.id - b.id;
 
-  // A saga (Harry Potter, Star Wars…) can show up as one card at the front of the stack. Swipe right to go
-  // through all its films in order, left to skip it. Each saga is offered once.
-  function sagaCard(list) {
-    if (state.type !== "movie" || state.saga) return null;
-    const near = new Map(), all = new Map();
+  // A saga (Harry Potter, Star Wars…) is ONE card instead of one card per film: swipe right keeps the whole
+  // saga as one match, swipe left skips all its films. Its place in the stack is that of its best-ranked film;
+  // the saga that fits you best goes to the very front. Sagas with fewer than 2 films left stay as normal cards.
+  function withSagaCards(list) {
+    if (state.type !== "movie") return list;
+    const groups = new Map();
     list.forEach((f, i) => {
       const id = f.collection?.id;
       if (!id || state.sagaSeen.includes(id)) return;
-      all.set(id, (all.get(id) || 0) + 1);
-      if (i < 40) near.set(id, (near.get(id) || 0) + 1);
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push({ f, i });
     });
-    let best = null, bestScore = 0;
-    near.forEach((n, id) => {
-      const score = n * 100 + all.get(id);
-      if (all.get(id) >= 2 && score > bestScore) { best = id; bestScore = score; }
+    const cardFor = new Map(), drop = new Set();
+    let front = null, frontScore = -1;
+    groups.forEach((entries, id) => {
+      if (entries.length < 2) return;
+      const members = entries.map(e => e.f);
+      const best = members[0]; // the list is sorted best first
+      const looks = [...members].sort((a, b) => b.rating - a.rating).slice(0, 3).sort(byYear);
+      const years = members.map(f => Number(f.year)).filter(Boolean);
+      const uniq = key => [...new Set(members.flatMap(f => f[key]))];
+      const card = {
+        isSaga: true, sagaId: id, type: "movie", id: -id, title: best.collection.name, poster: looks[0].poster,
+        posters: looks.map(f => f.poster), n: members.length, year: years.length ? Math.min(...years) : "", yearTo: years.length ? Math.max(...years) : "",
+        genres: best.genres, services: uniq("services"), free: uniq("free"), trailerKeys: best.trailerKeys, lang: "en", inCinema: false,
+        rating: members.reduce((sum, f) => sum + f.rating, 0) / members.length, _rank: best._rank, _r: best._r,
+        memberKeys: members.map(filmKey), lead: best
+      };
+      cardFor.set(best, card);
+      members.forEach(f => drop.add(f));
+      const score = entries.filter(e => e.i < 40).length * 100 + members.length;
+      if (entries[0].i < 40 && score > frontScore) { front = card; frontScore = score; }
     });
-    if (best === null) return null;
-    const members = list.filter(f => f.collection?.id === best).sort(byYear);
-    const looks = [...members].sort((a, b) => b.rating - a.rating).slice(0, 3).sort(byYear);
-    const years = members.map(f => Number(f.year)).filter(Boolean);
-    return {
-      isSaga: true, sagaId: best, type: "movie", id: -best, title: members[0].collection.name, poster: looks[0].poster,
-      posters: looks.map(f => f.poster), n: members.length, year: years.length ? Math.min(...years) : "", yearTo: years.length ? Math.max(...years) : "",
-      genres: [], services: [], free: [], trailerKeys: [], lang: "en", inCinema: false
-    };
+    if (!cardFor.size) return list;
+    const out = [];
+    list.forEach(f => { if (cardFor.has(f)) out.push(cardFor.get(f)); else if (!drop.has(f)) out.push(f); });
+    if (front) { out.splice(out.indexOf(front), 1); out.unshift(front); }
+    return out;
   }
 
   function applyFilter() {
-    films = allFilms.filter(passesFilters).sort(deckOrder());
-    const sc = sagaCard(films);
-    if (sc) films.unshift(sc);
+    films = withSagaCards(allFilms.filter(passesFilters).sort(byScore));
     index = 0;
     render();
   }
@@ -1274,7 +1280,7 @@
   // After a swipe the titles behind the visible cards are sorted again with the new taste.
   function rerankRest() {
     const head = films.slice(0, index + VISIBLE_CARDS - 1);
-    const tail = films.slice(index + VISIBLE_CARDS - 1).sort(deckOrder());
+    const tail = films.slice(index + VISIBLE_CARDS - 1).sort(byScore);
     films = head.concat(tail);
   }
 
@@ -1337,32 +1343,7 @@
     filterDirty = true;
   });
 
-  // Sagas (films only) and years: one row each that scrolls sideways. One choice at a time; tap again to clear.
-  function sagaList() {
-    const count = new Map();
-    allFilms.filter(f => f.type === "movie" && f.collection).forEach(f => {
-      const c = count.get(f.collection.id) || { id: f.collection.id, name: f.collection.name, n: 0 };
-      c.n++; count.set(c.id, c);
-    });
-    return [...count.values()].filter(c => c.n >= SAGA_MIN).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-  }
-  function renderSagas() {
-    const list = state.type === "movie" ? sagaList().filter(c => c.id === state.saga) : [];
-    if (!list.length) state.saga = null;
-    $("sagaBlock").hidden = !list.length;
-    $("sagas").innerHTML = list.map(c =>
-      `<button type="button" class="gchip${c.id === state.saga ? " on" : ""}" data-saga="${c.id}">${esc(c.name)}<small>tik om te stoppen</small></button>`).join("");
-    updateFilterUi();
-  }
-  $("sagas").addEventListener("click", e => {
-    const b = e.target.closest(".gchip");
-    if (!b) return;
-    const id = Number(b.dataset.saga);
-    state.saga = state.saga === id ? null : id;
-    saveState();
-    renderSagas();
-    filterDirty = true;
-  });
+  // Years: one row that scrolls sideways. One choice at a time; tap again to clear.
   function renderDecades() {
     const count = {};
     allFilms.filter(f => f.type === state.type && Number(f.year) > 0).forEach(f => { count[decadeOf(f)] = (count[decadeOf(f)] || 0) + 1; });
@@ -1382,28 +1363,25 @@
     filterDirty = true;
   });
   $("fReset").addEventListener("click", () => {
-    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], saga: null, sagaSeen: [], decade: null, onlyMine: true });
+    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], sagaSeen: [], decade: null, onlyMine: true });
     saveState();
-    renderMoods(); renderGenres(); renderExcludes(); renderSagas(); renderDecades(); updateMineButton();
+    renderMoods(); renderGenres(); renderExcludes(); renderDecades(); updateMineButton();
     filterDirty = true;
   });
 
   // The filter button shows a dot when a mood or "Mijn diensten" is active; the label under the
   // tabs always tells what you are looking at.
-  const sagaName = id => allFilms.find(f => f.collection?.id === id)?.collection.name || null;
   function updateFilterUi() {
     const m = MOODS.find(x => x.id === state.mood) || MOODS[0];
     const picked = state.genres.map(id => GENRE_FILTERS.find(x => x.id === id)?.label).filter(Boolean);
-    const saga = state.saga && sagaName(state.saga);
     const parts = [m.label];
     if (picked.length) parts.push(picked.join(" + "));
-    if (saga) parts.push(saga);
     if (state.decade !== null) parts.push(decadeLabel(state.decade));
     const banned = state.exclude.filter(id => id !== "anime").map(excludeLabel).filter(Boolean); // anime is the default, not worth a label
     if (banned.length) parts.push("zonder " + banned.join(", ").toLowerCase());
     if (!state.onlyMine) parts.push("Alle diensten"); // "mijn diensten" is the default
     $("moodLabel").textContent = parts.join(" · ");
-    const any = state.mood !== "foryou" || !state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || !!saga || state.decade !== null;
+    const any = state.mood !== "foryou" || !state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || state.decade !== null;
     $("filterBtn").classList.toggle("active", any);
     $("fReset").hidden = !any;
     // The button says how many titles you get, so you see what a choice does before you close the sheet.
@@ -1427,7 +1405,6 @@
     syncType();
     renderMoods();
     renderGenres();
-    renderSagas();
     renderDecades();
     applyFilter();
   });
@@ -1477,13 +1454,13 @@
     const fan = f.posters.map((u, i) => `<i style="background-image:url('${esc(u)}');--r:${(i - (f.posters.length - 1) / 2) * 9}deg;--x:${(i - (f.posters.length - 1) / 2) * 62}px"></i>`).join("");
     return `
       <div class="saga-fan">${fan}</div>
-      <div class="stamp like">BEKIJK</div>
-      <div class="stamp nope">SKIP</div>
+      <div class="stamp like">LIKE</div>
+      <div class="stamp nope">NOPE</div>
       <div class="info">
         <div class="kind-row"><span class="kind saga">SAGA</span></div>
         <h2>${esc(f.title)}</h2>
         <div class="meta">${f.n} films${f.year ? ` · ${esc(f.year)}${f.yearTo && f.yearTo !== f.year ? "–" + esc(f.yearTo) : ""}` : ""}</div>
-        <div class="saga-hint">Swipe rechts om ze na elkaar te zien, links om over te slaan.</div>
+        <div class="saga-hint">Eén keuze voor alle films: rechts bewaart de saga, links slaat ze allemaal over.</div>
       </div>`;
   }
 
@@ -1538,15 +1515,6 @@
 
   function showEmpty() {
     const none = films.length === 0;
-    if (state.saga) {
-      $("emptyTitle").textContent = "Saga uitgekeken";
-      $("emptyText").textContent = "Je zag alle films uit deze saga.";
-      $("restartBtn").textContent = "Terug naar alle films";
-      $("restartBtn").style.display = "";
-      $("empty").classList.add("show");
-      return;
-    }
-    $("restartBtn").textContent = "Begin opnieuw";
     $("emptyTitle").textContent = none ? "Niets gevonden" : "Alles gezien";
     $("emptyText").textContent = none
       ? (state.onlyMine ? "Niets op je diensten met deze filters. Pas ze aan of zet “Alleen mijn diensten” uit."
@@ -1556,7 +1524,6 @@
     $("empty").classList.add("show");
   }
   $("restartBtn").addEventListener("click", () => {
-    if (state.saga) { state.saga = null; saveState(); renderSagas(); applyFilter(); return; }
     allFilms.filter(f => f.type === state.type).forEach(f => seen.delete(filmKey(f)));
     saveState();
     applyFilter();
@@ -1829,19 +1796,15 @@
       top.classList.remove("dragging");
       moveTop(top, `translateX(${direction * 700}px) rotate(${direction * 28}deg)`, "0");
     }
-    if (f.isSaga) {
+    if (f.isSaga) { // the whole saga counts as one choice; its films do not come back one by one
+      f.memberKeys.forEach(k => seen.add(k));
       state.sagaSeen.push(f.sagaId);
-      track(direction > 0 ? "saga-open" : "saga-skip");
-      if (direction > 0) state.saga = f.sagaId;
-      saveState();
-      setTimeout(() => {
-        busy = false;
-        if (direction > 0) { renderSagas(); applyFilter(); } else { index++; render(); }
-      }, SWIPE_MS);
-      return;
+      learn(f.lead, direction);
+      track(direction > 0 ? "saga-like" : "saga-skip");
+    } else {
+      learn(f, direction);
+      track(direction > 0 ? "like" : "nope");
     }
-    learn(f, direction);
-    track(direction > 0 ? "like" : "nope");
     if (direction > 0) addMatch(f);
     index++;
     rerankRest();
@@ -1853,7 +1816,7 @@
   // ---------- Matches ----------
   function addMatch(f) {
     if (!state.matches.some(m => filmKey(m) === filmKey(f))) {
-      state.matches.unshift({ type: f.type, id: f.id, title: f.title, year: f.year, poster: f.poster, trailerKeys: f.trailerKeys, genres: f.genres, services: f.services, free: f.free });
+      state.matches.unshift({ type: f.type, id: f.id, title: f.title, year: f.year, poster: f.poster, trailerKeys: f.trailerKeys, genres: f.genres, services: f.services, free: f.free, ...(f.isSaga ? { saga: f.n } : {}) });
       saveState();
     }
     updateBadge();
@@ -1884,7 +1847,7 @@
     $("matchBg").style.background = `url("${f.poster}") center / cover no-repeat`;
     $("matchPoster").style.background = `#222 url("${f.poster}") center / cover no-repeat`;
     $("matchFilm").textContent = f.title;
-    $("matchMeta").textContent = [f.type === "tv" ? "Serie" : "Film", f.genres.slice(0, 2).map(genreLabel).join(" · "), f.year].filter(Boolean).join(" · ");
+    $("matchMeta").textContent = (f.isSaga ? ["Saga", `${f.n} films`, f.year] : [f.type === "tv" ? "Serie" : "Film", f.genres.slice(0, 2).map(genreLabel).join(" · "), f.year]).filter(Boolean).join(" · ");
     $("matchWhere").textContent = onMine ? "Kijk het op jouw diensten" : f.free.length ? "Gratis te kijken" : f.services.length ? "Beschikbaar op" : "";
     $("matchChips").innerHTML = chipsHtml(f);
     burstConfetti();
@@ -1906,7 +1869,7 @@
         <img src="${esc(m.poster)}" alt="" loading="lazy">
         <div class="body">
           <h4>${esc(m.title)}</h4>
-          <div class="sub">${m.type === "tv" ? "Serie" : "Film"} · ${esc(m.year)}</div>
+          <div class="sub">${m.saga ? `Saga · ${esc(m.saga)} films` : `${m.type === "tv" ? "Serie" : "Film"} · ${esc(m.year)}`}</div>
           ${logosHtml({ services: m.services || [], free: m.free || [] }, 4)}
         </div>
         ${(m.trailerKeys || []).length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
