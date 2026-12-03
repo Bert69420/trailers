@@ -187,6 +187,16 @@
     padding: 3px 8px; border-radius: 6px; margin-bottom: 8px; color: #fff;
   }
   .kind.tv { background: #8b7bff; }
+  .kind.saga { background: var(--cinema); color: #000; }
+  .card.overlay.sagacard { background: radial-gradient(circle at 50% 30%, #3a1822 0%, #15090d 55%, #0b0b0d 100%) !important; }
+  .saga-fan { position: absolute; left: 0; right: 0; top: 70px; height: 360px; pointer-events: none; }
+  .saga-fan i {
+    position: absolute; left: 50%; top: 0; width: 190px; height: 285px; margin-left: -95px; border-radius: 14px;
+    background: #222 center / cover no-repeat; box-shadow: 0 14px 34px rgba(0,0,0,0.6);
+    transform: translateX(var(--x)) rotate(var(--r));
+  }
+  .saga-fan i:nth-child(2) { z-index: 1; top: 14px; }
+  .saga-hint { font-size: 13px; opacity: 0.6; line-height: 1.35; margin-top: 4px; }
   .kind.movie { background: #ff375f; }
   .card .genre { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8; margin-bottom: 6px; }
   .card h2 { font-size: 32px; font-weight: 800; line-height: 1.05; letter-spacing: -0.5px; margin-bottom: 6px; }
@@ -635,13 +645,13 @@
     <div class="sheet fsheet" id="fSheet" role="dialog" aria-label="Filters">
       <div class="grabber"></div>
       <div class="fsheet-head"><h3>Filters</h3><button class="link-btn" id="fReset" type="button" hidden>Wis alles</button></div>
+      <div id="sagaBlock"><h4>Saga bezig</h4><div class="hscroll" id="sagas"></div></div>
       <h4>Stemming</h4>
       <div class="moodgrid" id="moods"></div>
       <h4>Genre (kies er meerdere)</h4>
       <div class="gchips" id="genres"></div>
       <h4>Nooit tonen</h4>
       <div class="gchips" id="excludes"></div>
-      <div id="sagaBlock"><h4>Sagas</h4><div class="hscroll" id="sagas"></div></div>
       <h4>Jaren</h4>
       <div class="hscroll" id="decades"></div>
       <h4>Diensten</h4>
@@ -700,7 +710,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "29 (2026-12-03)";
+  const APP_VERSION = "30 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -801,8 +811,7 @@
   const isNew = f => !!f.newSeason || (!!f.firstSeen && Date.now() - new Date(f.firstSeen).getTime() <= NEW_DAYS * 86400000);
   const decadeOf = f => Math.max(1960, Math.floor(Number(f.year) / 10) * 10); // 1960 = "up to 69"
   const decadeLabel = d => (d === 1960 ? "Tot 69" : `${String(d).slice(2)}s`);
-  const SAGA_MIN = 3; // a saga needs this many titles in the list to get a chip
-  const SAGA_MAX = 24; // only the biggest sagas get a chip, so the row stays short
+  const SAGA_MIN = 3; // a saga needs this many titles in the list
 
   const $ = id => document.getElementById(id);
 
@@ -816,7 +825,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genres: [], exclude: [], saga: null, decade: null,
+      type: "movie", mood: "foryou", genres: [], exclude: [], saga: null, sagaSeen: [], decade: null,
       tourDone: false      // the first-time tour has been shown
     };
   }
@@ -829,6 +838,7 @@
         if (!Array.isArray(saved.genres)) saved.genres = saved.genre && saved.genre !== "all" ? [saved.genre] : [];
         delete saved.genre;
         if (!Array.isArray(saved.exclude)) saved.exclude = [];
+        if (!Array.isArray(saved.sagaSeen)) saved.sagaSeen = [];
         return { ...defaultState(), ...saved };
       }
     } catch (e) { /* storage unavailable or corrupt: start fresh */ }
@@ -1123,7 +1133,7 @@
     { target: () => document.querySelector(".controls"), title: "Swipe of tik",
       text: "Veeg een kaart naar rechts als je het wilt zien, naar links als niet. Of gebruik de knoppen onderaan." },
     { target: () => $("filterBtn"), title: "Filters",
-      text: "Kies hier een stemming of genre, een saga (Star Wars, Harry Potter…) of een decennium. Met “Alleen mijn diensten” zie je enkel wat op jouw streamingdiensten staat." },
+      text: "Kies hier een stemming of genre, een decennium. Met “Alleen mijn diensten” zie je enkel wat op jouw streamingdiensten staat." },
     { target: () => document.querySelector('.tabbar [data-tab="settings"]'), title: "Jouw diensten",
       text: "Kies bij Instellingen waar je naar kijkt: Netflix, Streamz, Disney+ of andere abonnementen. Gratis diensten staan al aan.",
       next: "Kies mijn diensten" }
@@ -1216,8 +1226,37 @@
   const byYear = (a, b) => Number(a.year) - Number(b.year) || a.id - b.id; // a saga is swiped in release order
   const deckOrder = () => (state.saga ? byYear : byScore);
 
+  // A saga (Harry Potter, Star Wars…) can show up as one card at the front of the stack. Swipe right to go
+  // through all its films in order, left to skip it. Each saga is offered once.
+  function sagaCard(list) {
+    if (state.type !== "movie" || state.saga) return null;
+    const near = new Map(), all = new Map();
+    list.forEach((f, i) => {
+      const id = f.collection?.id;
+      if (!id || state.sagaSeen.includes(id)) return;
+      all.set(id, (all.get(id) || 0) + 1);
+      if (i < 40) near.set(id, (near.get(id) || 0) + 1);
+    });
+    let best = null, bestScore = 0;
+    near.forEach((n, id) => {
+      const score = n * 100 + all.get(id);
+      if (all.get(id) >= 2 && score > bestScore) { best = id; bestScore = score; }
+    });
+    if (best === null) return null;
+    const members = list.filter(f => f.collection?.id === best).sort(byYear);
+    const looks = [...members].sort((a, b) => b.rating - a.rating).slice(0, 3).sort(byYear);
+    const years = members.map(f => Number(f.year)).filter(Boolean);
+    return {
+      isSaga: true, sagaId: best, type: "movie", id: -best, title: members[0].collection.name, poster: looks[0].poster,
+      posters: looks.map(f => f.poster), n: members.length, year: years.length ? Math.min(...years) : "", yearTo: years.length ? Math.max(...years) : "",
+      genres: [], services: [], free: [], trailerKeys: [], lang: "en", inCinema: false
+    };
+  }
+
   function applyFilter() {
     films = allFilms.filter(passesFilters).sort(deckOrder());
+    const sc = sagaCard(films);
+    if (sc) films.unshift(sc);
     index = 0;
     render();
   }
@@ -1295,14 +1334,14 @@
       const c = count.get(f.collection.id) || { id: f.collection.id, name: f.collection.name, n: 0 };
       c.n++; count.set(c.id, c);
     });
-    return [...count.values()].filter(c => c.n >= SAGA_MIN).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, SAGA_MAX);
+    return [...count.values()].filter(c => c.n >= SAGA_MIN).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   }
   function renderSagas() {
-    const list = state.type === "movie" ? sagaList() : [];
-    if (!list.some(c => c.id === state.saga)) state.saga = null;
+    const list = state.type === "movie" ? sagaList().filter(c => c.id === state.saga) : [];
+    if (!list.length) state.saga = null;
     $("sagaBlock").hidden = !list.length;
     $("sagas").innerHTML = list.map(c =>
-      `<button type="button" class="gchip${c.id === state.saga ? " on" : ""}" data-saga="${c.id}">${esc(c.name)}<small>${c.n}</small></button>`).join("");
+      `<button type="button" class="gchip${c.id === state.saga ? " on" : ""}" data-saga="${c.id}">${esc(c.name)}<small>tik om te stoppen</small></button>`).join("");
     updateFilterUi();
   }
   $("sagas").addEventListener("click", e => {
@@ -1333,7 +1372,7 @@
     filterDirty = true;
   });
   $("fReset").addEventListener("click", () => {
-    Object.assign(state, { mood: "foryou", genres: [], exclude: [], saga: null, decade: null, onlyMine: false });
+    Object.assign(state, { mood: "foryou", genres: [], exclude: [], saga: null, sagaSeen: [], decade: null, onlyMine: false });
     saveState();
     renderMoods(); renderGenres(); renderExcludes(); renderSagas(); renderDecades(); updateMineButton();
     filterDirty = true;
@@ -1424,7 +1463,22 @@
       </div>`;
   }
 
+  function sagaCardHtml(f) {
+    const fan = f.posters.map((u, i) => `<i style="background-image:url('${esc(u)}');--r:${(i - (f.posters.length - 1) / 2) * 9}deg;--x:${(i - (f.posters.length - 1) / 2) * 62}px"></i>`).join("");
+    return `
+      <div class="saga-fan">${fan}</div>
+      <div class="stamp like">BEKIJK</div>
+      <div class="stamp nope">SKIP</div>
+      <div class="info">
+        <div class="kind-row"><span class="kind saga">SAGA</span></div>
+        <h2>${esc(f.title)}</h2>
+        <div class="meta">${f.n} films${f.year ? ` · ${esc(f.year)}${f.yearTo && f.yearTo !== f.year ? "–" + esc(f.yearTo) : ""}` : ""}</div>
+        <div class="saga-hint">Swipe rechts om ze na elkaar te zien, links om over te slaan.</div>
+      </div>`;
+  }
+
   function cardHtml(f) {
+    if (f.isSaga) return sagaCardHtml(f);
     if (needsSubs(f)) return cinemaCardHtml(f);
     return `
       <div class="shade"></div>
@@ -1444,7 +1498,9 @@
     const card = document.createElement("div");
     card.className = "card";
     // Solid #222 under the poster so cards behind never show through while it loads.
-    if (needsSubs(f)) {
+    if (f.isSaga) {
+      card.classList.add("sagacard");
+    } else if (needsSubs(f)) {
       card.classList.add("cinema");
       card.style.setProperty("--poster", `url("${f.poster}")`);
     } else {
@@ -1472,6 +1528,15 @@
 
   function showEmpty() {
     const none = films.length === 0;
+    if (state.saga) {
+      $("emptyTitle").textContent = "Saga uitgekeken";
+      $("emptyText").textContent = "Je zag alle films uit deze saga.";
+      $("restartBtn").textContent = "Terug naar alle films";
+      $("restartBtn").style.display = "";
+      $("empty").classList.add("show");
+      return;
+    }
+    $("restartBtn").textContent = "Begin opnieuw";
     $("emptyTitle").textContent = none ? "Niets gevonden" : "Alles gezien";
     $("emptyText").textContent = none
       ? (state.onlyMine ? "Niets op je diensten met deze filters. Pas ze aan of zet “Mijn diensten” uit."
@@ -1481,6 +1546,7 @@
     $("empty").classList.add("show");
   }
   $("restartBtn").addEventListener("click", () => {
+    if (state.saga) { state.saga = null; saveState(); renderSagas(); applyFilter(); return; }
     allFilms.filter(f => f.type === state.type).forEach(f => seen.delete(filmKey(f)));
     saveState();
     applyFilter();
@@ -1515,6 +1581,7 @@
       $("stack").insertBefore(makeCard(f, depth), $("empty"));
     });
     wakeInfo();
+    if (films[index].isSaga) { hostEl().classList.add("off"); pauseTrailer(); return; }
     setHostMode(films[index]);
     playTrailer(films[index].trailerKeys);
   }
@@ -1750,6 +1817,17 @@
       top.classList.remove("dragging");
       moveTop(top, `translateX(${direction * 700}px) rotate(${direction * 28}deg)`, "0");
     }
+    if (f.isSaga) {
+      state.sagaSeen.push(f.sagaId);
+      track(direction > 0 ? "saga-open" : "saga-skip");
+      if (direction > 0) state.saga = f.sagaId;
+      saveState();
+      setTimeout(() => {
+        busy = false;
+        if (direction > 0) { renderSagas(); applyFilter(); } else { index++; render(); }
+      }, SWIPE_MS);
+      return;
+    }
     learn(f, direction);
     track(direction > 0 ? "like" : "nope");
     if (direction > 0) addMatch(f);
@@ -1926,7 +2004,7 @@
       state.taste = {}; state.swipes = 0; saveState(); filterDirty = true; renderSettings();
     } else if (e.target.closest("#resetSeen")) {
       if (!confirm("Alle geswipete titels weer tonen?")) return;
-      seen.clear(); saveState(); filterDirty = true; renderSettings();
+      seen.clear(); state.sagaSeen = []; saveState(); filterDirty = true; renderSettings();
     }
   });
   $("settingsBody").addEventListener("change", e => {
