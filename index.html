@@ -6,7 +6,7 @@
 <!-- No plug-ins, no <base> tricks, no form posts. (More could be restricted, but the app needs YouTube, TMDB and GoatCounter.) -->
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Trailers</title>
-<meta name="description" content="Swipe door trailers van films en series en zie meteen waar je ze in België kan streamen.">
+<meta name="description" content="Swipe door trailers van films en series en zie meteen waar je ze in België en Nederland kan streamen.">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,7 +17,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Trailers">
-<meta property="og:description" content="Swipe door trailers van films en series en zie meteen waar je ze in België kan streamen.">
+<meta property="og:description" content="Swipe door trailers van films en series en zie meteen waar je ze in België en Nederland kan streamen.">
 <meta property="og:image" content="https://bert69420.github.io/trailers/og.png">
 <meta property="og:url" content="https://bert69420.github.io/trailers/">
 <meta name="twitter:card" content="summary_large_image">
@@ -437,6 +437,8 @@
   /* ---------- Setup (only without film list) ---------- */
   .setup { position: absolute; inset: 0; background: var(--bg); z-index: 30; padding: 130px 30px 90px; display: none; flex-direction: column; gap: 14px; overflow-y: auto; }
   .setup.show { display: flex; }
+  #country { z-index: 35; }
+  .countries { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
   .setup h2 { font-size: 34px; font-weight: 800; letter-spacing: -0.8px; }
   .setup p { font-size: 15px; color: var(--muted); line-height: 1.45; }
   .field { width: 100%; padding: 15px 16px; border-radius: 14px; border: 1px solid #2c2c2e; background: var(--surface); color: var(--text); font: 15px ui-monospace, Menlo, Consolas, monospace; outline: none; }
@@ -614,10 +616,17 @@
       </button>
     </nav>
 
-    <!-- Setup (shown only when there is no valid films.json) -->
+    <!-- First visit: where do you live? (decides which streaming services you get) -->
+    <div class="setup" id="country">
+      <h2>Waar woon je?</h2>
+      <p>Zo toon ik enkel de streamingdiensten van jouw land. Je kan dit later aanpassen bij Instellingen.</p>
+      <div class="countries" id="countryBtns"></div>
+    </div>
+
+    <!-- Setup (shown only when there is no valid films list) -->
     <div class="setup" id="setup">
       <h2>Trailers</h2>
-      <p>Swipe films en series, bekijk de trailer en zie waar je ze in België kunt kijken. Plak je eigen gratis TMDB API-sleutel om te starten.</p>
+      <p>Swipe films en series, bekijk de trailer en zie waar je ze in jouw land kunt kijken. Plak je eigen gratis TMDB API-sleutel om te starten.</p>
       <input class="field" id="apiKey" type="password" placeholder="TMDB API-sleutel" autocomplete="off" spellcheck="false">
       <label class="check"><input type="checkbox" id="remember"> Onthoud mijn sleutel op dit toestel</label>
       <button class="btn" id="loadLive" type="button">Start met swipen</button>
@@ -730,7 +739,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "41 (2026-12-03)";
+  const APP_VERSION = "42 (2026-12-03)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -740,7 +749,17 @@
   const TMDB_LOGO = "https://image.tmdb.org/t/p/w92";
   const STORAGE_KEY = "trailers_tmdb_key";
   const STATE_KEY = "trailers_state_v1";
-  const REGION = "BE";
+  // Countries: each has its own list (films-be.json, films-nl.json) with the services of that country.
+  const COUNTRIES = { BE: { name: "België", file: "films-be.json" }, NL: { name: "Nederland", file: "films-nl.json" } };
+  let REGION = "BE"; // set from state.country right after the state is loaded
+  // The most used services per country: shown in Instellingen and (the free ones) switched on at the start.
+  // Everything else can be found with the search box. Names are TMDB names (as in the lists).
+  const TOP_SERVICES = {
+    BE: ["Netflix", "Amazon Prime Video", "Disney Plus", "HBO Max", "Streamz", "VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Be TV Go",
+         "Apple TV", "Plex", "Sooner", "CineMember", "MUBI", "Crunchyroll", "Viaplay Amazon Channel", "Universal+ Amazon Channel"],
+    NL: ["Netflix", "Amazon Prime Video", "Disney Plus", "HBO Max", "Videoland", "NPO Start", "SkyShowtime", "Apple TV", "Viaplay", "NLZIET",
+         "Ziggo TV", "KPN", "Film1", "NPO Plus", "Canal+", "MUBI", "Crunchyroll", "Plex"]
+  };
   const PREVIEW_START = 0;
   const FAIL_FIRST_MS = 12000;
   const FAIL_MS = 4000;
@@ -790,7 +809,6 @@
     return !wanted.length || (wanted.every(n => f.genres.includes(n)) && wanted.includes(f.genres[0]));
   };
 
-  const SNAPSHOT_URL = "films.json";
   const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
 
   // TMDB calls Streamz "Telenet"; show the name people know.
@@ -848,6 +866,7 @@
       taste: {}, swipes: 0,
       seen: [], matches: [],
       type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, sagaSeen: [], yearFrom: null, yearTo: null,
+      country: null,       // BE or NL, asked on the first visit
       tourDone: false      // the first-time tour has been shown
     };
   }
@@ -878,6 +897,9 @@
   function forgetKey() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ } }
 
   let state = loadState();
+  // Someone who already swiped before countries existed lives in Belgium (the only list there was).
+  if (!state.country && (state.swipes > 0 || state.tourDone)) state.country = "BE";
+  if (state.country && COUNTRIES[state.country]) REGION = state.country; else state.country = null;
   let seen = new Set(state.seen);
 
   // ---------- Data and deck ----------
@@ -924,7 +946,7 @@
   function chipsHtml(f, max = 4) {
     const mine = mySubs();
     const all = [...f.free.map(n => ({ n, free: true })), ...f.services.map(n => ({ n, free: false }))];
-    if (!all.length) return '<span class="chip muted">Niet op streaming in België</span>';
+    if (!all.length) return '<span class="chip muted">Niet op streaming in ' + COUNTRIES[REGION].name + '</span>';
     all.sort((a, b) => (mine.has(b.n) - mine.has(a.n)) || (b.free - a.free));
     const shown = all.slice(0, max).map(s => {
       const cls = mine.has(s.n) ? " has" : s.free ? " free" : "";
@@ -962,7 +984,7 @@
       byName.set(b, e);
     });
     const all = [...byName.values()].sort((a, b) => (b.mine - a.mine) || (b.free - a.free));
-    if (!all.length) return '<div class="logos"><span class="chip muted">Niet op streaming in België</span></div>';
+    if (!all.length) return '<div class="logos"><span class="chip muted">Niet op streaming in ' + COUNTRIES[REGION].name + '</span></div>';
     const tiles = all.slice(0, max).map(e => {
       const inner = e.logo ? `<img src="${TMDB_LOGO}${esc(e.logo)}" alt="${esc(e.name)}">` : esc(e.name.charAt(0));
       return `<span class="logo-tile${e.mine ? " has" : ""}" title="${esc(e.name)}">${inner}${e.free ? '<span class="free-tag">GRATIS</span>' : ""}</span>`;
@@ -1092,7 +1114,7 @@
   // Use the saved list (films.json) as long as it has not expired.
   async function loadSnapshot() {
     try {
-      const res = await fetch(SNAPSHOT_URL, { cache: "no-store" });
+      const res = await fetch(COUNTRIES[REGION].file, { cache: "no-store" });
       if (!res.ok) { showSetup(); return; }
       const data = await res.json();
       const expires = new Date(data.expiresAt);
@@ -1107,14 +1129,29 @@
   }
 
   // Start: a key remembered on this computer wins, otherwise the shared film list.
-  (function autoStart() {
+  function begin() {
     const saved = readSavedKey();
     if (!saved) { showLoading(); loadSnapshot(); return; }
     showSetup();
     $("apiKey").value = saved;
     $("remember").checked = true;
     loadLive(saved);
-  })();
+  }
+  // The first visit starts with the country question.
+  function showCountry() {
+    $("countryBtns").innerHTML = Object.entries(COUNTRIES).map(([cc, c]) => `<button class="btn" type="button" data-cc="${cc}">${esc(c.name)}</button>`).join("");
+    $("country").classList.add("show");
+  }
+  $("countryBtns").addEventListener("click", e => {
+    const b = e.target.closest("button[data-cc]");
+    if (!b || !COUNTRIES[b.dataset.cc]) return;
+    state.country = REGION = b.dataset.cc;
+    saveState();
+    track("country-" + REGION.toLowerCase());
+    $("country").classList.remove("show");
+    begin();
+  });
+  if (state.country) begin(); else showCountry();
 
   function startApp(list, catalogue, info) {
     // Every title gets a fixed random number (variety) and a popularity rank (list order).
@@ -1132,7 +1169,7 @@
     providerInfo = catalogue;
     listInfo = info;
     if (state.subs === null) {
-      state.subs = Object.entries(providerInfo).filter(([, p]) => p.free).map(([n]) => n);
+      state.subs = Object.entries(providerInfo).filter(([n, p]) => p.free && (TOP_SERVICES[REGION] || []).includes(n)).map(([n]) => n);
       saveState();
     }
     $("setup").classList.remove("show");
@@ -1449,7 +1486,7 @@
   // "Mijn diensten" (also available as a switch in Instellingen)
   function updateMineButton() {
     $("mineSwitch").checked = !!state.onlyMine;
-    $("mineSub").textContent = state.onlyMine ? "Alleen titels van jouw diensten en gratis zenders" : "Toon alles wat er in België is";
+    $("mineSub").textContent = state.onlyMine ? "Alleen titels van jouw diensten en gratis zenders" : `Toon alles wat er in ${COUNTRIES[REGION].name} is`;
     updateFilterUi();
   }
   $("mineSwitch").addEventListener("change", () => {
@@ -1930,7 +1967,7 @@
     const logo = p.logo ? `<img src="${TMDB_LOGO}${esc(p.logo)}" alt="" loading="lazy">` : `<span class="logo">${esc(name.charAt(0))}</span>`;
     const tag = p.free ? '<span class="tag">GRATIS</span>' : `<span class="tag count">${counts[name] || 0}</span>`;
     return `<button type="button" class="tile${on ? " on" : ""}" data-sub="${esc(name)}" aria-pressed="${on}">
-      ${logo}<span class="name">${esc(name)}</span>${tag}</button>`;
+      ${logo}<span class="name">${esc(name.replace(/ Amazon Channel\s*$/i, " (Amazon)"))}</span>${tag}</button>`;
   }
 
   function switchRow(pref, title, hint) {
@@ -1953,22 +1990,34 @@
       ${worst.length ? '<p class="hint" style="padding-top:12px">Minder voor jou</p>' + worst.map(([g, w]) => row(g, -w / min, "neg")).join("") : ""}`;
   }
 
+  let svcCounts = {}, svcShown = new Set();
   function renderSettings() {
     const counts = {};
     allFilms.forEach(f => [...f.services, ...f.free].forEach(n => { counts[n] = (counts[n] || 0) + 1; }));
-    const names = Object.keys(counts);
-    const freeNames = names.filter(n => providerInfo[n]?.free).sort((a, b) => counts[b] - counts[a]);
-    const paidNames = names.filter(n => !providerInfo[n]?.free).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+    svcCounts = counts;
+    // Shown: the most used services of your country, plus everything you switched on. The rest: use the search box.
+    const top = (TOP_SERVICES[REGION] || []).filter(n => counts[n]);
+    const shown = [...new Set([...top, ...(state.subs || []).filter(n => counts[n])])];
+    svcShown = new Set(shown);
+    const rank = n => (top.includes(n) ? top.indexOf(n) : 1000);
+    const freeNames = shown.filter(n => providerInfo[n]?.free).sort((a, b) => rank(a) - rank(b) || counts[b] - counts[a]);
+    const paidNames = shown.filter(n => !providerInfo[n]?.free).sort((a, b) => rank(a) - rank(b) || counts[b] - counts[a] || a.localeCompare(b));
+    const others = Object.keys(counts).length - shown.length;
     const expires = listInfo ? new Date(listInfo.expiresAt).toLocaleDateString("nl-BE") : null;
 
     $("settingsBody").innerHTML = `
       <div class="group-title">Mijn diensten</div>
       <div class="group">
         <p class="hint" style="margin-bottom:10px">Kies hier je diensten. Of je enkel die ziet, zet je aan in de filters (knop rechtsboven).</p>
-        <div class="group-title" style="margin-top:14px">Gratis in België</div>
+        <div class="group-title">Land</div>
+        <div class="gchips" id="countryChips" style="margin-bottom:10px">${Object.entries(COUNTRIES).map(([cc, c]) => `<button type="button" class="gchip${cc === REGION ? " on" : ""}" data-cc="${cc}">${esc(c.name)}</button>`).join("")}</div>
+        <div class="group-title" style="margin-top:14px">Gratis in ${esc(COUNTRIES[REGION].name)}</div>
         <div class="tiles">${freeNames.map(n => providerTile(n, counts)).join("") || '<p class="hint">Geen gratis diensten gevonden.</p>'}</div>
         <div class="group-title">Abonnementen</div>
         <div class="tiles">${paidNames.map(n => providerTile(n, counts)).join("")}</div>
+        <div class="group-title">Nog een dienst toevoegen</div>
+        <input class="field" id="svcSearch" type="search" placeholder="Zoek uit ${others} andere diensten…" autocomplete="off" spellcheck="false">
+        <div class="tiles" id="svcResults"></div>
       </div>
 
       <div class="group-title">Weergave</div>
@@ -2019,6 +2068,21 @@
       if (!confirm("Alle geswipete titels weer tonen?")) return;
       seen.clear(); state.sagaSeen = []; saveState(); filterDirty = true; renderSettings();
     }
+  });
+  // Search box: all other services of your country; tap one and it joins your list.
+  $("settingsBody").addEventListener("input", e => {
+    if (e.target.id !== "svcSearch") return;
+    const q = e.target.value.trim().toLowerCase();
+    const found = !q ? [] : Object.keys(svcCounts).filter(n => !svcShown.has(n) && n.toLowerCase().includes(q))
+      .sort((a, b) => svcCounts[b] - svcCounts[a]).slice(0, 12);
+    $("svcResults").innerHTML = found.length ? found.map(n => providerTile(n, svcCounts)).join("") : (q ? '<p class="hint">Niets gevonden.</p>' : "");
+  });
+  $("settingsBody").addEventListener("click", e => {
+    const chip = e.target.closest("#countryChips .gchip");
+    if (!chip || chip.dataset.cc === REGION) return;
+    if (!confirm(`Overschakelen naar ${COUNTRIES[chip.dataset.cc].name}? Je diensten worden opnieuw ingesteld (je matches blijven).`)) return;
+    state.country = chip.dataset.cc; state.subs = null; saveState();
+    location.reload();
   });
   $("settingsBody").addEventListener("change", e => {
     const box = e.target.closest("input[data-pref]");

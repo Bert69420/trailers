@@ -5,8 +5,8 @@ Live: https://bert69420.github.io/trailers/
 
 ## Hoe het werkt
 - `index.html`: de hele app (opmaak, logica). Wat de gebruiker kiest (diensten, smaak, matches) blijft in de browser (`localStorage`).
-- `films.json`: de lijst met titels, trailers en Belgische streamingdiensten. Gemaakt door `update-films.mjs` uit TMDB.
-- `.github/workflows/update-films.yml`: bouwt `films.json` elke maandag opnieuw en pusht het (verlengt ook de vervaldatum met 14 dagen).
+- `films-be.json` en `films-nl.json`: de lijsten met titels, trailers en streamingdiensten per land (België, Nederland). Gemaakt door `update-films.mjs` uit TMDB (`REGION=NL node update-films.mjs` voor Nederland).
+- `.github/workflows/update-films.yml`: bouwt beide lijsten elke maandag opnieuw en pusht het (verlengt ook de vervaldatum met 14 dagen).
 - Statistieken: GoatCounter (`trailers.goatcounter.com`), anoniem, zonder cookies. Alleen aantallen: `like`, `nope`, `match`, `trailer-open`.
 - Trailers: YouTube (`youtube-nocookie.com`). Reclame kan YouTube zelf tonen.
 
@@ -23,7 +23,7 @@ Dit duurt ongeveer 10 minuten. Het token staat nooit in een bestand.
 ## Als er iets misgaat
 | Probleem | Wat te doen |
 | --- | --- |
-| App vraagt om een TMDB-sleutel | `films.json` is verlopen. Start de workflow handmatig, of bouw lokaal. |
+| App vraagt om een TMDB-sleutel | De lijst van je land is verlopen. Start de workflow handmatig, of bouw lokaal. |
 | Workflow faalt | Kijk in Actions naar de fout. Meestal een ongeldig of verlopen token: vervang de secret `TMDB_TOKEN`. De oude lijst blijft staan tot hij verloopt. |
 | Een trailer speelt niet af | Normaal: sommige video's zijn in België geblokkeerd. Oplossing op termijn: YouTube Data API-sleutel (zie TODO). |
 | Geen cijfers in GoatCounter | Een adblocker blokkeert het script, of de pagina draait op localhost (die telt niet mee). |

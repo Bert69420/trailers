@@ -1,6 +1,6 @@
-// Builds films.json: a snapshot of films AND series with trailer and Belgian streaming services
+// Builds films-be.json (REGION=BE) or films-nl.json (REGION=NL): a snapshot of films AND series with trailer and Belgian streaming services
 // (paid and free). Usage:
-//   TMDB_TOKEN=<your TMDB "API Read Access Token"> node update-films.mjs
+//   TMDB_TOKEN=<your TMDB "API Read Access Token"> [REGION=NL] node update-films.mjs
 // The token is read from the environment only. It is never written to any file.
 //
 // Constants
@@ -25,7 +25,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG = "https://image.tmdb.org/t/p/w780";
-const REGION = "BE";
+// Which country to build: REGION=BE (default) or REGION=NL. Output: films-be.json / films-nl.json.
+const REGION = (process.env.REGION || "BE").toUpperCase();
+const OUT_FILE = `films-${REGION.toLowerCase()}.json`;
 const PAGES = { all: 60, free: 20, provider: 10, bigProvider: 30, genre: 12, dutch: 15 };
 // Extra titles per genre so that moods such as romance or horror have enough to show.
 const GENRES = {
@@ -36,16 +38,18 @@ const CINEMA_PAGES = 2;
 // Every service TMDB lists for Belgium is fetched (see beProviders()); these big catalogues get more pages.
 const BIG_PROVIDERS = new Set([8, 119, 337, 1899, 1857, 538, 350, 461, 312, 572, 311]); // Netflix, Prime, Disney+, HBO Max, Streamz, Plex, Apple TV, Auvio, VRT MAX, RTL Play, Be TV Go
 // Rent/buy-only stores and an empty entry: they never give "flatrate / free / ads" titles.
+// Dutch services get more pages too (Videoland, NPO Start, SkyShowtime, Viaplay, NLZIET, Ziggo TV, KPN, Film1).
+[72, 360, 1773, 76, 472, 297, 563, 396].forEach(id => BIG_PROVIDERS.add(id));
 const SKIP_PROVIDERS = new Set([2, 10, 2330]);
 // TMDB calls Streamz "Telenet" (it carries the HBO catalogue and Streamz originals such as Callboys).
 // "X via Amazon Channel" is the same subscription as X: merge them, so "only my services" works for both.
 const PROVIDER_ALIAS = {
   "Telenet": "Streamz",
   "HBO Max Amazon Channel": "HBO Max", "Crunchyroll Amazon Channel": "Crunchyroll", "MUBI Amazon Channel": "MUBI",
-  "Apple TV Amazon Channel": "Apple TV", "Hayu Amazon Channel": "Hayu"
+  "Apple TV Amazon Channel": "Apple TV", "Hayu Amazon Channel": "Hayu", "Sky Showtime Amazon Channel": "SkyShowtime"
 };
 const aliased = p => ({ ...p, provider_name: PROVIDER_ALIAS[p.provider_name] || p.provider_name });
-const FREE_SERVICES = new Set(["VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
+const FREE_SERVICES = new Set(["NPO Start", "VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
 const MAX_MOVIES = 6000;
 const MAX_TV = 2500;
 const MIN_SAGA = 3; // a saga with at least this many titles is kept whole
@@ -204,7 +208,7 @@ async function collect(type, max, cinemaSet) {
   ];
   for (const genre of GENRES[type]) jobs.push({ params: { ...base, with_genres: genre }, pages: PAGES.genre });
   const bePs = await beProviders();
-  console.log(`${type}: ${bePs.length} Belgian services`);
+  console.log(`${type}: ${bePs.length} services in ${REGION}`);
   for (const [id] of bePs) {
     jobs.push({ params: { ...base, "vote_count.gte": 3, with_watch_providers: id }, pages: BIG_PROVIDERS.has(id) ? PAGES.bigProvider : PAGES.provider });
   }
@@ -252,7 +256,7 @@ const movies = await collect("movie", MAX_MOVIES, cinemaSet);
 const series = await collect("tv", MAX_TV, cinemaSet);
 // "New": a title that was not in the previous films.json. The first build with this feature is the baseline.
 let previous = null;
-try { if (existsSync("films.json")) previous = JSON.parse(readFileSync("films.json", "utf8")); } catch (e) { previous = null; }
+try { if (existsSync(OUT_FILE)) previous = JSON.parse(readFileSync(OUT_FILE, "utf8")); } catch (e) { previous = null; }
 const known = new Map((previous?.films || []).map(t => [`${t.type}-${t.id}`, t]));
 const baseline = !previous?.firstSeenTracked; // set by the first build that knows about firstSeen
 const firstSeenOf = t => {
@@ -273,7 +277,7 @@ const catalogue = Object.fromEntries(Object.entries(providers).filter(([n]) => u
 
 const now = new Date();
 const expires = new Date(now.getTime() + EXPIRES_DAYS * 24 * 60 * 60 * 1000);
-writeFileSync("films.json", JSON.stringify({
+writeFileSync(OUT_FILE, JSON.stringify({
   generatedAt: now.toISOString(),
   expiresAt: expires.toISOString(),
   region: REGION,
@@ -282,4 +286,4 @@ writeFileSync("films.json", JSON.stringify({
   films
 }));
 const freeCount = films.filter(t => t.free.length).length;
-console.log(`films.json written: ${movies.length} films, ${series.length} series (${freeCount} free to watch), ${Object.keys(catalogue).length} services, expires ${expires.toISOString().slice(0, 10)}`);
+console.log(`${OUT_FILE} written: ${movies.length} films, ${series.length} series (${freeCount} free to watch), ${Object.keys(catalogue).length} services, expires ${expires.toISOString().slice(0, 10)}`);
