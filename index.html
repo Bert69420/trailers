@@ -748,7 +748,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "46 (2026-12-04)";
+  const APP_VERSION = "47 (2026-12-04)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -765,7 +765,7 @@
   // Everything else can be found with the search box. Names are TMDB names (as in the lists).
   const FRENCH_SERVICES = ["RTBF Auvio", "RTL Play", "Be TV Go"]; // not preselected for everybody
   const TOP_SERVICES = {
-    BE: ["Netflix", "Amazon Prime Video", "Disney Plus", "HBO Max", "Streamz", "VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Be TV Go",
+    BE: ["Netflix", "Amazon Prime Video", "Disney Plus", "HBO Max", "Streamz", "VRT MAX", "VTM GO", "GoPlay", "RTBF Auvio", "RTL Play", "Be TV Go",
          "Apple TV", "Plex", "Sooner", "CineMember", "MUBI", "Crunchyroll", "Viaplay Amazon Channel", "Universal+ Amazon Channel"],
     NL: ["Netflix", "Amazon Prime Video", "Disney Plus", "HBO Max", "Videoland", "NPO Start", "SkyShowtime", "Apple TV", "Viaplay", "NLZIET",
          "Ziggo TV", "KPN", "Film1", "NPO Plus", "Canal+", "MUBI", "Crunchyroll", "Plex"]

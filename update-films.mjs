@@ -49,12 +49,18 @@ const PROVIDER_ALIAS = {
   "Apple TV Amazon Channel": "Apple TV", "Hayu Amazon Channel": "Hayu", "Sky Showtime Amazon Channel": "SkyShowtime"
 };
 const aliased = p => ({ ...p, provider_name: PROVIDER_ALIAS[p.provider_name] || p.provider_name });
-const FREE_SERVICES = new Set(["NPO Start", "VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
+const FREE_SERVICES = new Set(["GoPlay", "NPO Start", "VRT MAX", "VTM GO", "RTBF Auvio", "RTL Play", "Plex", "JustWatch TV Beta", "Filmzie", "Pluto TV", "Tubi TV", "Rakuten TV"]);
 const MAX_MOVIES = 6000;
 const MAX_TV = 2500;
 const MIN_SAGA = 3; // a saga with at least this many titles is kept whole
 const EXPIRES_DAYS = 14;
 const PARALLEL = 12;
+
+// GoPlay (play.tv) is not a TMDB/JustWatch provider. Its public catalogue page lists every programme and film;
+// we read that page once and match the titles to TMDB (exact title match only), see loadGoPlay().
+const GOPLAY_URL = "https://www.play.tv/programmas";
+const GOPLAY = "GoPlay";
+const goplayIds = { movie: new Set(), tv: new Set() };
 
 const headers = process.env.TMDB_TOKEN ? { Authorization: `Bearer ${process.env.TMDB_TOKEN}` } : {};
 
@@ -87,6 +93,54 @@ async function mapLimit(items, worker) {
 
 // Candidate trailers, best first: official trailer, trailer, official teaser, teaser.
 // Fan edits, reactions and the like are left out.
+const plain = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim();
+
+// Reads the JSON list from the Next.js payload of play.tv/programmas.
+async function readGoPlayCatalogue() {
+  const res = await fetch(GOPLAY_URL, { headers: { "User-Agent": "Mozilla/5.0 (compatible; trailers-list-builder)" } });
+  if (!res.ok) throw new Error(`GoPlay page returned ${res.status}`);
+  const html = await res.text();
+  const chunks = [...html.matchAll(/self\.__next_f\.push\(\[1,"(.*?)"\]\)<\/script>/gs)].map(m => JSON.parse(`"${m[1]}"`));
+  const text = chunks.join("");
+  const start = text.indexOf('"results":[');
+  if (start < 0) throw new Error("GoPlay page has no results list");
+  let i = start + '"results":'.length, depth = 0, inStr = false;
+  for (let j = i; j < text.length; j++) {
+    const c = text[j];
+    if (inStr) { if (c === "\\") j++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === "[") depth++;
+    else if (c === "]" && --depth === 0) { return JSON.parse(text.slice(i, j + 1)).map(r => ({ ...r.data, subtype: r.subtype })); }
+  }
+  throw new Error("GoPlay results list is not closed");
+}
+
+async function loadGoPlay() {
+  if (REGION !== "BE") return;
+  try {
+    const items = (await readGoPlayCatalogue()).filter(d => d?.title && d.brandName !== "Streamz"); // Streamz titles are already under Streamz
+    if (items.length < 200) throw new Error(`only ${items.length} GoPlay titles found`);
+    console.log(`GoPlay: ${items.length} titles on the catalogue page, matching to TMDB…`);
+    const match = async d => {
+      const wanted = plain(d.title);
+      const kinds = d.subtype === "movie" ? ["movie", "tv"] : ["tv", "movie"];
+      for (const kind of kinds) {
+        const r = await tmdb(`/search/${kind}`, { query: d.title, language: "en-US", include_adult: "false" }).catch(() => null);
+        const hit = (r?.results || [])
+          .filter(x => x.poster_path && [plain(x.title || x.name), plain(x.original_title || x.original_name)].includes(wanted))
+          .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0];
+        if (hit) return { kind, id: hit.id };
+      }
+      return null;
+    };
+    const found = (await mapLimit(items, match)).filter(Boolean);
+    found.forEach(m => goplayIds[m.kind].add(m.id));
+    console.log(`GoPlay: matched ${found.length} of ${items.length} (${goplayIds.movie.size} films, ${goplayIds.tv.size} series)`);
+  } catch (e) {
+    console.warn(`GoPlay skipped: ${e.message}`);
+  }
+}
+
 const NOT_A_TRAILER = /\b(fan[- ]?(made|edit)?|edit|reaction|parody|review|breakdown|explained|concept|recap|spoof)\b/i;
 function trailerCandidates(videos) {
   const rank = v => (v.type === "Trailer" ? 0 : 2) + (v.official === true ? 0 : 1);
@@ -173,6 +227,7 @@ function buildTitle(type, d, cinemaSet) {
   [...flat, ...freeish].forEach(rememberProvider);
   // Free = a free service listed under flatrate, free or ads.
   const freeNames = [...new Set([...flat, ...freeish].map(p => p.provider_name).filter(n => FREE_SERVICES.has(n)))];
+  if (goplayIds[type].has(d.id)) { freeNames.push(GOPLAY); providers[GOPLAY] ||= { logo: null, free: true }; }
   const services = [...new Set(flat.map(p => p.provider_name))].filter(n => !freeNames.includes(n));
   const runtime = type === "movie" ? d.runtime : (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || null);
   return {
@@ -228,7 +283,7 @@ async function collect(type, max, cinemaSet) {
   if (REGION === "BE") jobs.push({ params: { ...base, "vote_count.gte": 3, with_original_language: "fr" }, pages: PAGES.dutch });
   const idLists = await mapLimit(jobs, j => listIds(type, `/discover/${type}`, j.params, j.pages));
   if (type === "movie") idLists.push(await listIds(type, "/movie/now_playing", { region: REGION }, CINEMA_PAGES));
-  const ids = [...new Set(idLists.flat())];
+  const ids = [...new Set([...idLists.flat(), ...goplayIds[type]])];
   console.log(`${type}: ${ids.length} candidates, fetching details…`);
 
   const fetchDetails = id =>
@@ -258,10 +313,12 @@ async function collect(type, max, cinemaSet) {
   const bySaga = new Map();
   for (const t of sorted) if (t.collection) bySaga.set(t.collection.id, [...(bySaga.get(t.collection.id) || []), t]);
   for (const parts of bySaga.values()) if (parts.length >= MIN_SAGA) parts.forEach(t => keep.add(t));
+  sorted.filter(t => t.free.includes(GOPLAY)).forEach(t => keep.add(t)); // everything on GoPlay stays
   sorted.filter(t => t.lang === "nl" || (REGION === "BE" && t.lang === "fr")).forEach(t => keep.add(t)); // Dutch (and in Belgium French) titles always stay
   return sorted.filter(t => keep.has(t));
 }
 
+await loadGoPlay();
 const nowPlaying = await listIds("movie", "/movie/now_playing", { region: REGION }, CINEMA_PAGES);
 const cinemaSet = new Set(nowPlaying);
 const movies = await collect("movie", MAX_MOVIES, cinemaSet);
@@ -271,9 +328,11 @@ let previous = null;
 try { if (existsSync(OUT_FILE)) previous = JSON.parse(readFileSync(OUT_FILE, "utf8")); } catch (e) { previous = null; }
 const known = new Map((previous?.films || []).map(t => [`${t.type}-${t.id}`, t]));
 const baseline = !previous?.firstSeenTracked; // set by the first build that knows about firstSeen
+const goplayTracked = Object.hasOwn(previous?.providers || {}, GOPLAY);
 const firstSeenOf = t => {
   const before = known.get(`${t.type}-${t.id}`);
   if (before) return before.firstSeen || null;
+  if (!goplayTracked && t.free.includes(GOPLAY)) return null; // the first build with GoPlay adds its whole back catalogue: not "new"
   return baseline ? null : TODAY;
 };
 const films = [...movies, ...series].map(({ popularity, ...t }) => {
