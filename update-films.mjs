@@ -344,6 +344,9 @@ if (!films.length) throw new Error("No titles with trailers were found.");
 
 // Only keep the providers that occur in the titles we kept.
 const used = new Set(films.flatMap(t => [...t.services, ...t.free]));
+// Services TMDB has no logo for use a file from our own logos/ folder.
+const LOCAL_LOGOS = { [GOPLAY]: "logos/goplay.png" };
+for (const [name, file] of Object.entries(LOCAL_LOGOS)) if (providers[name] && !providers[name].logo) providers[name].logo = file;
 const catalogue = Object.fromEntries(Object.entries(providers).filter(([n]) => used.has(n)));
 
 const now = new Date();
