@@ -164,19 +164,103 @@ async function embeddable(key) {
   }
 }
 
+// With a YouTube Data API key (YOUTUBE_API_KEY) every trailer is checked for real: public or unlisted, embeddable and not blocked
+// in this country. A title without a working trailer is searched on YouTube (limited per run, answers are kept in trailer-cache.json).
+// Without a key the oEmbed check above is used.
+const YT_KEY = process.env.YOUTUBE_API_KEY || "";
+const YT_SEARCH_LIMIT = Number(process.env.YT_SEARCH_LIMIT || 40); // a search costs 100 of the 10,000 daily units
+const CACHE_FILE = "trailer-cache.json";
+const CACHE_RETRY_DAYS = 30;
+let trailerCache = {};
+try { if (existsSync(CACHE_FILE)) trailerCache = JSON.parse(readFileSync(CACHE_FILE, "utf8")); } catch (e) { trailerCache = {}; }
+
+async function ytApi(path, params) {
+  const url = new URL(`https://www.googleapis.com/youtube/v3/${path}`);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  const res = await fetch(url, { headers: { "X-Goog-Api-Key": YT_KEY } });
+  if (!res.ok) throw new Error(`YouTube API ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  return res.json();
+}
+
+// key -> true when the video can be played in an embedded player in REGION.
+async function ytPlayable(keys) {
+  const result = new Map();
+  const todo = [...new Set(keys)];
+  for (let i = 0; i < todo.length; i += 50) {
+    const ids = todo.slice(i, i + 50);
+    const data = await ytApi("videos", { part: "status,contentDetails", id: ids.join(","), maxResults: 50 });
+    const got = new Map((data.items || []).map(v => [v.id, v]));
+    for (const id of ids) {
+      const v = got.get(id);
+      const st = v?.status || {};
+      const rr = v?.contentDetails?.regionRestriction;
+      result.set(id, !!v && ["public", "unlisted"].includes(st.privacyStatus) && st.embeddable === true && st.uploadStatus === "processed"
+        && !rr?.blocked?.includes(REGION) && !(rr?.allowed && !rr.allowed.includes(REGION)));
+    }
+  }
+  return result;
+}
+
+async function searchTrailer(t) {
+  const data = await ytApi("search", { part: "snippet", q: `${t.title} ${t.year || ""} official trailer`.trim(), type: "video", videoEmbeddable: "true", regionCode: REGION, maxResults: 6 });
+  const want = plain(t.title);
+  const found = (data.items || []).filter(i => {
+    const name = i.snippet?.title || "";
+    return plain(name).includes(want) && /trailer|teaser/i.test(name) && !NOT_A_TRAILER.test(name);
+  }).map(i => i.id?.videoId).filter(Boolean);
+  if (!found.length) return [];
+  const ok = await ytPlayable(found);
+  return found.filter(k => ok.get(k)).slice(0, 2);
+}
+
 // Keeps the first two working trailers per title (the second one is the backup).
 async function checkTrailers(titles) {
-  await mapLimit(titles, async t => {
-    const valid = [];
-    for (const key of t.candidates) {
-      if (await embeddable(key)) valid.push(key);
-      if (valid.length === 2) break;
-    }
+  if (!YT_KEY) {
+    await mapLimit(titles, async t => {
+      const valid = [];
+      for (const key of t.candidates) {
+        if (await embeddable(key)) valid.push(key);
+        if (valid.length === 2) break;
+      }
+      t.trailerKeys = valid;
+      t.trailerKey = valid[0] || null;
+      delete t.candidates;
+    });
+    return;
+  }
+  const cacheId = t => `${t.type}-${t.id}`;
+  const playable = await ytPlayable([...titles.flatMap(t => t.candidates), ...titles.flatMap(t => trailerCache[cacheId(t)]?.keys || [])]);
+  const missing = [];
+  for (const t of titles) {
+    let valid = t.candidates.filter(k => playable.get(k)).slice(0, 2);
+    const cached = trailerCache[cacheId(t)];
+    if (!valid.length && cached?.keys?.length) valid = cached.keys.filter(k => playable.get(k)).slice(0, 2);
+    const fresh = cached && (Date.now() - new Date(cached.at).getTime()) < CACHE_RETRY_DAYS * 86400000;
+    if (!valid.length && !fresh) missing.push(t);
     t.trailerKeys = valid;
     t.trailerKey = valid[0] || null;
-    delete t.candidates;
-  });
+  }
+  // Most popular titles first, as far as the daily quota allows.
+  missing.sort((a, b) => b.popularity - a.popularity);
+  const batch = missing.slice(0, Math.max(0, YT_SEARCH_LIMIT - ytSearches));
+  let rescued = 0;
+  for (const t of batch) {
+    ytSearches++;
+    try {
+      const keys = await searchTrailer(t);
+      trailerCache[cacheId(t)] = { keys, at: TODAY };
+      if (keys.length) { t.trailerKeys = keys; t.trailerKey = keys[0]; rescued++; }
+    } catch (e) {
+      console.warn(`YouTube search stopped: ${e.message}`);
+      ytSearches = YT_SEARCH_LIMIT;
+      break;
+    }
+  }
+  titles.forEach(t => delete t.candidates);
+  writeFileSync(CACHE_FILE, JSON.stringify(trailerCache));
+  console.log(`YouTube: ${titles.filter(t => !t.trailerKey).length} of ${titles.length} titles without a working trailer; searched ${batch.length}, found ${rescued} (${missing.length - batch.length} left for the next run)`);
 }
+let ytSearches = 0;
 
 // TV combines some genres ("Action & Adventure"); split them so films and series share names.
 const GENRE_SPLIT = {
