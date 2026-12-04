@@ -157,6 +157,15 @@ function hasNewSeason(d) {
     .sort((a, b) => b.season_number - a.season_number);
   return aired.length > 0 && Date.now() - new Date(aired[0].air_date).getTime() < 60 * 24 * 60 * 60 * 1000;
 }
+// Directors (films) or creators (series), at most two names, for the "Regisseur" search.
+function directors(type, d) {
+  const names = type === "movie"
+    ? (d.credits?.crew || []).filter(c => c.job === "Director").map(c => c.name)
+    : (d.created_by || []).map(c => c.name);
+  const unique = [...new Set(names.filter(n => typeof n === "string" && n.trim()))].slice(0, 2);
+  return unique.length ? { dir: unique } : {};
+}
+
 function buildTitle(type, d, cinemaSet) {
   const be = d["watch/providers"]?.results?.[REGION] || {};
   const flat = (be.flatrate || []).map(aliased);
@@ -187,6 +196,7 @@ function buildTitle(type, d, cinemaSet) {
       ? { collection: { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name.replace(/\s*[-–]?\s*(Collection|Filmreeks|Saga|Trilogy|Film Series)$/i, "").trim() } }
       : {}),
     ...(type === "tv" && hasNewSeason(d) ? { newSeason: true } : {}),
+    ...directors(type, d),
     popularity: d.popularity || 0
   };
 }
@@ -222,7 +232,7 @@ async function collect(type, max, cinemaSet) {
   console.log(`${type}: ${ids.length} candidates, fetching details…`);
 
   const fetchDetails = id =>
-    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null,nl", append_to_response: "videos,watch/providers" }).catch(() => null);
+    tmdb(`/${type}/${id}`, { language: "en-US", include_video_language: "en,null,nl", append_to_response: "videos,watch/providers,credits" }).catch(() => null);
   let details = await mapLimit(ids, fetchDetails);
   if (type === "movie") {
     // Sagas: add the other released parts of every collection (they only stay if a Belgian service has them).

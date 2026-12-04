@@ -139,6 +139,11 @@
   .hscroll { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; scrollbar-width: none; }
   .hscroll::-webkit-scrollbar { display: none; }
   .hscroll .gchip { flex: none; white-space: nowrap; }
+  .dirinput { width: 100%; padding: 11px 14px; border-radius: 14px; border: 0; background: var(--surface-2); color: var(--text); font: 600 14px var(--font); }
+  .dirinput::placeholder { color: var(--muted); font-weight: 500; }
+  .dirlist { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .dirlist button { display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); font: 600 14px var(--font); cursor: pointer; }
+  .dirlist small { color: var(--muted); font-weight: 500; white-space: nowrap; }
   .gchip small { opacity: 0.65; font-weight: 500; margin-left: 4px; }
   .fsheet-foot { position: sticky; bottom: 0; margin: 14px -16px 0; padding: 14px 16px 40px; background: linear-gradient(to bottom, rgba(28, 28, 30, 0), #1c1c1e 28%); }
   .new-pill { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #ffd60a; color: #000; }
@@ -312,6 +317,7 @@
   .round.like { color: var(--like); border-color: rgba(48,209,88,0.5); background: linear-gradient(160deg, rgba(48,209,88,0.22), rgba(48,209,88,0.06)); box-shadow: 0 8px 26px rgba(48,209,88,0.25), inset 0 1px 0 rgba(255,255,255,0.1); }
   .round.nope:active { background: var(--nope); color: #fff; }
   .round.like:active { background: var(--like); color: #fff; }
+  .round.small:disabled { opacity: 0.3; cursor: default; }
   .round.small { width: 44px; height: 44px; font-size: 18px; color: rgba(255,255,255,0.85); }
 
   /* ---------- First-time tour ---------- */
@@ -571,6 +577,7 @@
       </div>
 
       <div class="controls">
+        <button class="round small" id="btnUndo" type="button" aria-label="Ongedaan maken" disabled></button>
         <button class="round nope" id="btnNope" type="button" aria-label="Pass"></button>
         <button class="round small" id="btnSound" type="button" aria-label="Geluid"></button>
         <button class="round like" id="btnLike" type="button" aria-label="Like"></button>
@@ -676,6 +683,8 @@
       <div class="gchips" id="genres"></div>
       <h4>Nooit tonen</h4>
       <div class="gchips" id="excludes"></div>
+      <h4>Regisseur</h4>
+      <div id="director"></div>
       <div class="yearhead"><h4>Jaren</h4><span id="yearVal"></span></div>
       <div class="range" id="yearRange">
         <div class="rtrack"><div class="rfill" id="rFill"></div></div>
@@ -739,7 +748,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "45 (2026-12-04)";
+  const APP_VERSION = "46 (2026-12-04)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -866,7 +875,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, sagaSeen: [], yearFrom: null, yearTo: null,
+      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, director: null, sagaSeen: [], yearFrom: null, yearTo: null,
       country: null,       // BE or NL, asked on the first visit
       servicesDone: false, // the service picker has been shown
       tourDone: false      // the first-time tour has been shown
@@ -914,6 +923,7 @@
   let busy = false;      // true while a swipe animation runs
   let tab = "discover";
   let filterDirty = false;
+  const undoStack = []; // last swipes, for the undo button
   let userTouched = false; // browsers only allow sound after a touch or click
   let sheetTimer = null;
 
@@ -956,12 +966,14 @@
   const ICON = {
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     heart: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9-9.3A4.9 4.9 0 0 1 12 7a4.9 4.9 0 0 1 9 4.2c-1.5 4.7-9 9.3-9 9.3z"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
     volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></svg>',
     mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'
   };
 
   $("btnNope").innerHTML = ICON.x;
+  $("btnUndo").innerHTML = ICON.undo;
   $("btnLike").innerHTML = ICON.heart;
   document.querySelector(".poster-heart").innerHTML = ICON.heart;
   document.querySelector("#matchTrailer .ico").innerHTML = ICON.play;
@@ -1177,7 +1189,7 @@
     allFilms = clean.map((f, i) => ({
       ...f, id: Number(f.id),
       poster: /^https:\/\/image\.tmdb\.org\/t\/p\/[\w/.-]+$/.test(f.poster) ? f.poster : "",
-      services: texts(f.services), free: texts(f.free), genres: texts(f.genres), rating: Number(f.rating) || 0,
+      services: texts(f.services), free: texts(f.free), genres: texts(f.genres), dir: texts(f.dir).slice(0, 2), rating: Number(f.rating) || 0,
       trailerKeys: texts(f.trailerKeys || (f.trailerKey ? [f.trailerKey] : [])).filter(k => /^[\w-]{6,20}$/.test(k)),
       _r: Math.random(), _rank: i / clean.length
     }));
@@ -1275,11 +1287,13 @@
     return true;
   }
 
+  let ignoreDirector = false; // true while counting the suggestions of the director search
   function passesFilters(f) {
     if (f.type !== state.type) return false;
     if (state.hideCinema && f.inCinema) return false;
     if (!genreFits(f, state.genres)) return false;
     if (state.exclude.length && excluded(f)) return false;
+    if (state.director && !ignoreDirector && !(f.dir || []).includes(state.director)) return false;
     if (state.yearFrom !== null && Number(f.year) < state.yearFrom) return false;
     if (state.yearTo !== null && Number(f.year) > state.yearTo) return false;
     if (!state.showSeen && seen.has(filmKey(f))) return false;
@@ -1347,6 +1361,7 @@
   function applyFilter() {
     films = withSagaCards(allFilms.filter(passesFilters).sort(byScore));
     index = 0;
+    undoStack.length = 0; $("btnUndo").disabled = true;
     render();
   }
 
@@ -1455,9 +1470,9 @@
   $("yFrom").addEventListener("change", yearsDone);
   $("yTo").addEventListener("change", yearsDone);
   $("fReset").addEventListener("click", () => {
-    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], sagaSeen: [], yearFrom: null, yearTo: null, onlyMine: true });
+    Object.assign(state, { mood: "foryou", genres: [], exclude: ["anime"], sagaSeen: [], yearFrom: null, yearTo: null, onlyMine: true, director: null });
     saveState();
-    renderMoods(); renderGenres(); renderExcludes(); renderYears(); updateMineButton();
+    renderMoods(); renderGenres(); renderExcludes(); renderYears(); renderDirector(); updateMineButton();
     filterDirty = true;
   });
 
@@ -1469,11 +1484,12 @@
     const parts = [m.label];
     if (picked.length) parts.push(picked.join(" + "));
     if (state.yearFrom !== null || state.yearTo !== null) parts.push(yearLabel());
+    if (state.director) parts.push(state.director);
     const banned = state.exclude.filter(id => id !== "anime").map(excludeLabel).filter(Boolean); // anime is the default, not worth a label
     if (banned.length) parts.push("zonder " + banned.join(", ").toLowerCase());
     if (!state.onlyMine) parts.push("Alle diensten"); // "mijn diensten" is the default
     $("moodLabel").textContent = parts.join(" · ");
-    const any = state.mood !== "foryou" || !state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || state.yearFrom !== null || state.yearTo !== null;
+    const any = state.mood !== "foryou" || !state.onlyMine || picked.length > 0 || banned.length > 0 || !state.exclude.includes("anime") || state.yearFrom !== null || state.yearTo !== null || !!state.director;
     $("filterBtn").classList.toggle("active", any);
     $("fReset").hidden = !any;
     // The button says how many titles you get, so you see what a choice does before you close the sheet.
@@ -1501,6 +1517,43 @@
     applyFilter();
   });
 
+  // Director search: type a name, tap a suggestion; it works like any other filter.
+  const plain = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function renderDirector() {
+    const box = $("director");
+    if (state.director) {
+      box.innerHTML = `<div class="gchips"><button type="button" class="gchip on" data-clear="1">${esc(state.director)} ${ICON.x.replace("<svg", '<svg style="width:12px;height:12px;vertical-align:-1px;margin-left:4px;stroke:currentColor;fill:none;stroke-width:2.4"')}</button></div>`;
+      return;
+    }
+    box.innerHTML = `<input class="dirinput" id="dirInput" type="search" placeholder="Zoek een regisseur" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Zoek een regisseur"><div class="dirlist" id="dirList"></div>`;
+  }
+  function dirSuggestions(q) {
+    ignoreDirector = true;
+    const counts = new Map();
+    for (const f of allFilms) if (passesFilters(f)) for (const n of f.dir || []) counts.set(n, (counts.get(n) || 0) + 1);
+    ignoreDirector = false;
+    const needle = plain(q).trim();
+    return [...counts].map(([name, n]) => ({ name, n, p: plain(name) }))
+      .filter(x => x.p.includes(needle))
+      .sort((a, b) => (b.p.startsWith(needle) || b.p.split(" ").some(w => w.startsWith(needle)) ? 1 : 0) - (a.p.startsWith(needle) || a.p.split(" ").some(w => w.startsWith(needle)) ? 1 : 0) || b.n - a.n)
+      .slice(0, 6);
+  }
+  $("director").addEventListener("input", e => {
+    if (e.target.id !== "dirInput") return;
+    const q = e.target.value;
+    const list = q.trim().length < 2 ? [] : dirSuggestions(q);
+    $("dirList").innerHTML = list.length
+      ? list.map(x => `<button type="button" data-name="${esc(x.name)}">${esc(x.name)}<small>${x.n} titel${x.n === 1 ? "" : "s"}</small></button>`).join("")
+      : q.trim().length < 2 ? "" : `<p class="hint" style="margin:6px 2px">${allFilms.some(f => f.type === state.type && (f.dir || []).some(n => plain(n).includes(plain(q).trim()))) ? "Geen titels van deze regisseur bij je huidige filters. Zet “Alleen mijn diensten” uit om alles te zien." : "Geen regisseur gevonden."}</p>`;
+  });
+  $("director").addEventListener("click", e => {
+    const pick = e.target.closest("button[data-name]");
+    if (pick) state.director = pick.dataset.name;
+    else if (e.target.closest("button[data-clear]")) state.director = null;
+    else return;
+    saveState(); renderDirector(); updateFilterUi(); filterDirty = true;
+  });
+
   // "Mijn diensten" (also available as a switch in Instellingen)
   function updateMineButton() {
     $("mineSwitch").checked = !!state.onlyMine;
@@ -1515,7 +1568,7 @@
   });
 
   // Filter sheet
-  function openFilter() { $("fSheet").classList.add("show"); $("fBackdrop").classList.add("show"); }
+  function openFilter() { renderDirector(); $("fSheet").classList.add("show"); $("fBackdrop").classList.add("show"); }
   function closeFilter() {
     $("fSheet").classList.remove("show"); $("fBackdrop").classList.remove("show");
     if (filterDirty) { filterDirty = false; applyFilter(); }
@@ -1879,6 +1932,21 @@
   }
 
   // direction: 1 = like, -1 = pass
+  // Undo: the last swipes can be taken back (taste, seen-list and match are restored). The stack is emptied when the deck is rebuilt.
+  function undo() {
+    if (busy || !undoStack.length || matchOpen()) return;
+    const u = undoStack.pop();
+    state.taste = u.taste; state.swipes = u.swipes;
+    u.added.forEach(k => seen.delete(k));
+    if (u.f.isSaga) state.sagaSeen = state.sagaSeen.filter(id => id !== u.f.sagaId);
+    if (!u.match) state.matches = state.matches.filter(m => filmKey(m) !== filmKey(u.f));
+    index = Math.max(0, index - 1);
+    saveState(); updateBadge();
+    $("btnUndo").disabled = !undoStack.length;
+    track("undo");
+    render();
+  }
+  $("btnUndo").addEventListener("click", undo);
   function swipe(direction) {
     if (busy || index >= films.length) return;
     busy = true;
@@ -1888,6 +1956,10 @@
       top.classList.remove("dragging");
       moveTop(top, `translateX(${direction * 700}px) rotate(${direction * 28}deg)`, "0");
     }
+    const keys = f.isSaga ? [...f.memberKeys, filmKey(f.lead)] : [filmKey(f)];
+    undoStack.push({ f, taste: { ...state.taste }, swipes: state.swipes, added: keys.filter(k => !seen.has(k)), match: state.matches.some(m => filmKey(m) === filmKey(f)) });
+    if (undoStack.length > 30) undoStack.shift();
+    $("btnUndo").disabled = false;
     if (f.isSaga) { // the whole saga counts as one choice; its films do not come back one by one
       f.memberKeys.forEach(k => seen.add(k));
       state.sagaSeen.push(f.sagaId);
