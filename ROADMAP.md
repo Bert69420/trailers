@@ -47,6 +47,23 @@ klaar, zoals Bjarni vroeg, en loopt los van de rest.
 
 ---
 
+## Poort: is het de moeite waard? (beslis voor je €99 uitgeeft)
+
+De app kan op zijn best weinig opleveren (zie hieronder). Daarom gaan we pas verder naar de Store als de cijfers het zeggen. Zo blijft de inzet laag.
+
+**Wat we meten (fase 1):** terugkeer (komt iemand binnen 7 en 14 dagen terug), aantal swipes en matches per bezoeker, en hoeveel testers de app echt blijven gebruiken. Daarvoor komt er een event `terug` in GoatCounter, en een korte vraag aan de testers na twee weken: "Zou je hem blijven gebruiken? Waarvoor?"
+
+**Voorstel voor de drempels** (Bjarni past aan):
+- Na 4 weken: minstens ± 50 echte bezoekers (geen Bjarni of Claude) en minstens 20% die binnen twee weken terugkomt, en testers zeggen dat ze hem blijven gebruiken. Dan doorgaan met fase 4a.
+- Zit je ruim onder die cijfers, dan blijft het een PWA (gratis, geen Store) en stoppen we de Store-kosten. Dat is een geldige uitkomst: het blijft een uithangbord voor WebGen.
+- Twijfel je: één verbetering testen (bv. "kies 5 films" of partner-modus) en opnieuw meten, in plaats van meteen te betalen.
+
+**Waarom voorzichtig:** de markt is vol (JustWatch, Moviebase, Letterboxd, veel swipe-apps), mensen komen zelden vaak terug, België en Nederland zijn samen ± 17 miljoen mensen, en geld vragen of reclame tonen vraagt een apart TMDB-contract. De waarde zit vooral in een afgewerkt product voor WebGen, leerervaring en eventueel verkeer. Inkomsten zijn bijzaak.
+
+**Mogelijke inkomsten (later te onderzoeken, niet nu):** affiliate-programma's bij streamingdiensten (niet nagegaan), een tip-pot, of een betaalde versie met TMDB-contract.
+
+---
+
 ## Fase 1 – Fundament (nu tot week 1)
 
 Doel: zeker zijn dat wat we hebben blijft draaien en klopt.
@@ -58,7 +75,7 @@ Doel: zeker zijn dat wat we hebben blijft draaien en klopt.
 | De lijst verloopt op 18 dec: controleren dat de vervaldatum nu 14 dagen verder staat | Claude | `expiresAt` in `films-xx.json` ligt na 18 dec |
 | TMDB-sleutel: later een nieuwe aanmaken en het GitHub-secret vervangen (de huidige stond in de chat) | Bjarni | oude sleutel ingetrokken |
 | `YOUTUBE_API_KEY`-secret (optioneel): trailers worden dan wekelijks gecontroleerd en vervangen. Sleutel beperken tot YouTube Data API v3 | Bjarni | secret aanwezig |
-| Terugkeer meten (event `terug`) en een feedbackknop in Instellingen | Claude | knop werkt, cijfers in GoatCounter |
+| **Terugkeer meten** (event `terug`) en een feedbackknop in Instellingen; na twee weken een korte vraag aan de testers (zie de poort hierboven) | Claude | knop werkt, cijfers in GoatCounter |
 | GitHub Actions vastzetten op een commitcode; GoatCounter-script door een beeldpixel vervangen | Claude | geen externe code meer in de app |
 | Oude repo `Bert69420/Belbord` en bijhorende routines/koude mails opruimen (staat in de TODO) | Bjarni | repo weg |
 | Feedback van de testers verzamelen en per week in de TODO zetten | samen | |

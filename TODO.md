@@ -7,7 +7,7 @@ Roadmap naar de go live: `ROADMAP.md` (deze lijst bevat de losse taken).
 - [x] Secret `TMDB_TOKEN` toegevoegd (de 32-tekens API Key; de scripts accepteren beide soorten). Eerste volledige bouw (v63) gelukt; de workflow pusht nu met rebase. Controleren dat de wekelijkse run op maandag groen blijft.
 - [ ] Controleren op een echte iPhone en Android: afspelen, geluid na de eerste tik, hervatten na het scherm sluiten, filters, uitleg bij het eerste bezoek.
 - [ ] Secret `YOUTUBE_API_KEY` toevoegen in GitHub (optioneel, maar nodig voor trailercontrole en zoeken in de wekelijkse update). De sleutel die in de chat stond: beperken tot YouTube Data API v3 en liefst vervangen.
-- [ ] Terugkeer meten (event `terug` als iemand opent die al geswipet heeft), zodat je terugkomers ziet.
+- [ ] **Terugkeer meten** (event `terug` als iemand opent die al geswipet heeft), zodat je terugkomers ziet. Dit is de poort voor de Store-kosten, zie `ROADMAP.md` ("Poort: is het de moeite waard?").
 - [ ] Feedbackknop in Instellingen (WhatsApp, mail of formulier).
 - [x] Privacybeleid op `privacy.html` met link onderaan Instellingen (v63). Contact staat nog op GitHub-issues: vervangen door een e-mailadres (zie Go live).
 - [x] Officieel TMDB-logo + melding onderaan Instellingen (v62). Voor de App Store eventueel prominenter plaatsen (voorwaarden: "prominently in or on Your Application").
