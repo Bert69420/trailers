@@ -273,7 +273,7 @@
   .yt-host.cinema .hbg { display: block; }
   .yt-host .hwin { position: absolute; overflow: hidden; background: #000 var(--poster) center / cover no-repeat; }
   .yt-host.cover .hwin { inset: 0; }
-  .yt-host.cinema .hwin { top: 84px; left: 0; right: 0; aspect-ratio: 16 / 9; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); }
+  .yt-host.cinema .hwin { top: var(--win-top, 84px); left: 0; right: 0; aspect-ratio: 16 / 9; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); }
   .yt-host #ytPlayer { position: absolute; border: 0; display: block; opacity: 0; transition: opacity 0.4s ease; }
   .yt-host.live #ytPlayer { opacity: 1; }
   .yt-host.cover #ytPlayer { top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); }
@@ -289,11 +289,11 @@
   }
   .card.cinema .info { margin-top: 14px; }
   .card.cinema .window {
-    position: relative; margin-top: 84px; aspect-ratio: 16 / 9;
+    position: relative; margin-top: var(--win-top, 84px); aspect-ratio: 16 / 9;
     background: #000 var(--poster) center / cover no-repeat; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
   }
   .card.cinema .window .trailer-btn { top: auto; right: 10px; bottom: 10px; }
-  .card.cinema .stamp { top: 370px; }
+  .card.cinema .stamp { top: calc(var(--win-top, 84px) + 286px); }
   .card.overlay { background: transparent !important; box-shadow: none; }
   .card.overlay::before { display: none; }
   .card.overlay .window { background: transparent; box-shadow: none; }
@@ -808,7 +808,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "55 (2026-12-07)";
+  const APP_VERSION = "56 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1902,6 +1902,17 @@
   const hostEl = () => $("ytHost");
   let ytSubs = false;
   let ytWarm = false; // true once a trailer has played: YouTube is then fast
+  // Cinema cards (16:9 window): the window and the text under it form one block; centre that block in the card.
+  function centerCinema() {
+    const card = $("stack").querySelector('.card.cinema[data-top="1"]');
+    if (!card) { hostEl().style.removeProperty("--win-top"); return; }
+    const info = card.querySelector(".info");
+    const block = card.clientWidth * 9 / 16 + (info ? info.offsetHeight + 14 : 0);
+    const top = Math.max(84, Math.round((card.clientHeight - block) / 2 + 8));
+    card.style.setProperty("--win-top", top + "px");
+    hostEl().style.setProperty("--win-top", top + "px");
+  }
+  window.addEventListener("resize", centerCinema);
   function setHostMode(f) {
     const h = hostEl();
     ytSubs = needsSubs(f);
@@ -1911,6 +1922,7 @@
     h.classList.toggle("cover", !win);
     h.classList.toggle("plain", win && !ytSubs); // whole picture, no zoom
     h.style.setProperty("--poster", `url("${f.poster}")`);
+    centerCinema();
   }
   // Subtitles on for foreign titles, off when the video fills the card (YouTube's own switch; if it
   // does not respond, the subtitles simply stay as they are).
