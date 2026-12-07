@@ -30,6 +30,19 @@ Doel: testers houden een werkende link, maar niemand vindt de repo of de code. N
 - [ ] Klikken op een logo opent een zoekopdracht op de dienst (Netflix, Prime Video, VRT MAX, GoPlay) of de TMDB-pagina; echt "toevoegen aan mijn lijst" kan niet (geen publieke API). Op een echte iPhone testen of de app opent.
 - [ ] Prijs: één tester zou er niet voor betalen. Bepaalt of betaald of gratis met een tip-pot in de App Store past.
 
+## iOS-app bouwen zonder Mac (onderzocht 7 dec, nog niets gebouwd; Bjarni wacht)
+Bjarni koopt geen Mac. Xcode draait enkel op macOS, dus de iOS-build gebeurt op een gehuurde Mac in de cloud (CI). Alleen de iPhone zelf is nodig om te testen (TestFlight-app).
+- [ ] **Apple Developer-account (€99 per jaar) via de Apple Developer-app op de iPhone** (geen Mac nodig; iPhone met Face ID/Touch ID of toegangscode, Apple-account met tweestapsverificatie, identiteitskaart). Particulier: je echte naam staat als verkoper in de Store. Bedrijf (bv. WebGen): D-U-N-S-nummer, officiële website en bedrijfsmail nodig. Inschrijving in de app kan enkel in bepaalde regio's: controleren of België erbij zit.
+- [ ] **Build-dienst kiezen** (Bjarni beslist, met minstens één alternatief):
+  - Codemagic, gratis laag voor particulieren: 500 macOS-minuten per maand (daarna ± $0,095 per minuut), 1 build tegelijk, max 120 min. Kan automatisch ondertekenen en naar TestFlight sturen. Nog te controleren: precies hoe het met een App Store Connect API-sleutel werkt en de Capacitor-handleiding (de pagina gaf een 404).
+  - GitHub Actions macOS-runner: $0,062 per minuut; gratis tegoed $12 per maand op een gratis account (± 190 minuten, deelt het tegoed met de wekelijkse workflow). Voor een privé-repo telt het mee. Fastlane-ondersteuning nog te controleren.
+  - Nog niet onderzocht: Bitrise, een Mac per uur huren (MacinCloud), Xcode Cloud (Apple, vraagt waarschijnlijk wel Xcode-project), Ionic Appflow (status onbekend).
+- [ ] Capacitor-project opzetten (kan zonder Mac; enkel het bouwen en ondertekenen gebeurt in de cloud). Xcode 27 of nieuwer is nodig voor Capacitor 9, dus de build-dienst moet een recente Xcode-image hebben.
+- [ ] Test via TestFlight op de eigen iPhone: elke wijziging vraagt een cloud-build (± 10 tot 20 minuten van de 500 gratis). Daarom eerst zoveel mogelijk testen met WebKit in de cloud (al ingesteld in deze omgeving) en pas dan een build maken.
+- [ ] **YouTube in de app (fout 153):** niet geverifieerd waar de oorzaak en de oplossing staan. Eerst uitzoeken in de YouTube-documentatie en Capacitor `server`-instellingen, en daarna op een echt toestel testen. Dit is het grootste technische risico.
+- [ ] Native extra's voor richtlijn 4.2 (deelknop, trilling bij een match), opslag van matches in native opslag (iOS kan webopslag wissen).
+- [ ] Alternatief als het te omslachtig wordt: enkel de PWA houden (toevoegen aan beginscherm), geen App Store. Of een Android-versie via Capacitor eerst, want die kan wel zonder Mac gebouwd en getest worden.
+
 ## App Store (iOS)
 - [ ] Beslissen: native verpakking (Capacitor) of eerst enkel PWA. Een kale webpagina in een scherm wordt vaak geweigerd (richtlijn 4.2); er moet iets bijkomen dat de website niet kan (meldingen, deelknop, widget).
 - [ ] Apple Developer-account (€99 per jaar) en een Mac met Xcode (of een build-dienst).
