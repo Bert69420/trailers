@@ -304,6 +304,8 @@
   .card.overlay .window { background: transparent; box-shadow: none; }
   .kind-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .kind-row .kind { margin-bottom: 0; }
+  .seen-btn { pointer-events: auto; margin-left: auto; border: none; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,0.16); color: #fff; font: 600 12px var(--font); cursor: pointer; backdrop-filter: blur(8px); -webkit-tap-highlight-color: transparent; }
+  .seen-btn:active { background: rgba(255,255,255,0.3); }
   .cinema-inline { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: var(--cinema); color: #000; }
 
   /* ---------- Controls ---------- */
@@ -585,7 +587,6 @@
       <div class="controls">
         <button class="round small" id="btnUndo" type="button" aria-label="Ongedaan maken" disabled></button>
         <button class="round nope" id="btnNope" type="button" aria-label="Pass"></button>
-        <button class="round small" id="btnSeen" type="button" aria-label="Al gezien" title="Al gezien"></button>
         <button class="round small" id="btnSound" type="button" aria-label="Geluid"></button>
         <button class="round like" id="btnLike" type="button" aria-label="Like"></button>
       </div>
@@ -995,7 +996,6 @@
 
   $("btnNope").innerHTML = ICON.x;
   $("btnUndo").innerHTML = ICON.undo;
-  $("btnSeen").innerHTML = ICON.eye;
   $("btnLike").innerHTML = ICON.heart;
   document.querySelector(".poster-heart").innerHTML = ICON.heart;
   document.querySelector("#matchTrailer .ico").innerHTML = ICON.play;
@@ -1617,6 +1617,7 @@
   $("fClose").addEventListener("click", closeFilter);
 
   // ---------- Cards ----------
+  const SEEN_BTN = '<button class="seen-btn" type="button">✓ Al gezien</button>';
   const newPill = f => (isNew(f) ? `<span class="new-pill">${f.newSeason ? "NIEUW SEIZOEN" : "NIEUW"}</span>` : "");
   function cinemaCardHtml(f) {
     return `
@@ -1625,7 +1626,7 @@
       <div class="stamp like">LIKE</div>
       <div class="stamp nope">NOPE</div>
       <div class="info">
-        <div class="kind-row"><span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}</div>
+        <div class="kind-row"><span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}${SEEN_BTN}</div>
         <div class="genre">${esc(f.genres.slice(0, 2).map(genreLabel).join(" · "))}</div>
         <h2>${esc(f.title)}</h2>
         <div class="meta">${esc(metaLine(f))}</div>
@@ -1640,7 +1641,7 @@
       <div class="stamp like">LIKE</div>
       <div class="stamp nope">NOPE</div>
       <div class="info">
-        <div class="kind-row"><span class="kind saga">SAGA</span></div>
+        <div class="kind-row"><span class="kind saga">SAGA</span>${SEEN_BTN}</div>
         <h2>${esc(f.title)}</h2>
         <div class="meta">${f.n} films${f.year ? ` · ${esc(f.year)}${f.yearTo && f.yearTo !== f.year ? "–" + esc(f.yearTo) : ""}` : ""}</div>
         <div class="saga-hint">Eén keuze voor alle films: rechts bewaart de saga, links slaat ze allemaal over.</div>
@@ -1656,7 +1657,7 @@
       <div class="stamp nope">NOPE</div>
       ${f.trailerKeys.length ? `<button class="trailer-btn" type="button">${ICON.play}Trailer</button>` : ""}
       <div class="info">
-        <div class="kind-row"><span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}</div>
+        <div class="kind-row"><span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}${SEEN_BTN}</div>
         <div class="genre">${esc(f.genres.slice(0, 2).map(genreLabel).join(" · "))}</div>
         <h2>${esc(f.title)}</h2>
         <div class="meta">${esc(metaLine(f))}</div>
@@ -1691,6 +1692,11 @@
     if (trailerBtn) {
       trailerBtn.addEventListener("pointerdown", e => e.stopPropagation());
       trailerBtn.addEventListener("click", e => { e.stopPropagation(); openTrailer(f.trailerKeys); });
+    }
+    const seenBtn = card.querySelector(".seen-btn");
+    if (seenBtn) {
+      seenBtn.addEventListener("pointerdown", e => e.stopPropagation());
+      seenBtn.addEventListener("click", e => { e.stopPropagation(); swipe(0, true); });
     }
     attachDrag(card);
     return card;
@@ -2020,7 +2026,6 @@
   }
   $("btnLike").addEventListener("click", () => swipe(1));
   $("btnNope").addEventListener("click", () => swipe(-1));
-  $("btnSeen").addEventListener("click", () => swipe(0, true));
 
   // ---------- Matches ----------
   function saveMatch(f) {
