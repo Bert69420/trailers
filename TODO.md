@@ -3,15 +3,28 @@
 Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `README.md`.
 
 ## Voor het eerst echte gebruikers (volgorde)
-- [ ] **Secret `TMDB_TOKEN` toevoegen in GitHub**, dan de workflow "Lijst vernieuwen" één keer handmatig starten. Zonder dit verloopt de lijst op 17 december 2026.
+- [x] Secret `TMDB_TOKEN` toegevoegd (de 32-tekens API Key; de scripts accepteren beide soorten). Eerste volledige bouw (v63) gelukt; de workflow pusht nu met rebase. Controleren dat de wekelijkse run op maandag groen blijft.
 - [ ] Controleren op een echte iPhone en Android: afspelen, geluid na de eerste tik, hervatten na het scherm sluiten, filters, uitleg bij het eerste bezoek.
 - [ ] Secret `YOUTUBE_API_KEY` toevoegen in GitHub (optioneel, maar nodig voor trailercontrole en zoeken in de wekelijkse update). De sleutel die in de chat stond: beperken tot YouTube Data API v3 en liefst vervangen.
 - [ ] Terugkeer meten (event `terug` als iemand opent die al geswipet heeft), zodat je terugkomers ziet.
 - [ ] Feedbackknop in Instellingen (WhatsApp, mail of formulier).
-- [ ] Korte privacyzin in de app: YouTube en TMDB zien het IP-adres; GoatCounter telt anoniem.
+- [x] Privacybeleid op `privacy.html` met link onderaan Instellingen (v63). Contact staat nog op GitHub-issues: vervangen door een e-mailadres (zie Go live).
 - [x] Officieel TMDB-logo + melding onderaan Instellingen (v62). Voor de App Store eventueel prominenter plaatsen (voorwaarden: "prominently in or on Your Application").
 - [ ] TMDB-token vernieuwen op themoviedb.org en daarna de GitHub secret bijwerken.
 - [ ] Oude repo `Bert69420/Belbord` verwijderen (Settings > Danger zone), samen met de Routines en koude mails die erop draaien.
+
+## Go live: repo en link afschermen (Bjarni wil dit binnen ± 2 weken, belangrijk)
+Doel: testers houden een werkende link, maar niemand vindt de repo of de code. Nu is alles openbaar en de link `bert69420.github.io/trailers` toont gebruikersnaam en repo-naam. Een privé-repo met GitHub Pages kan enkel met een betaald plan (Pro, ± $4 per maand) en de link blijft dan hetzelfde. Daarom: site naar Cloudflare Pages (gratis, onbeperkt verkeer), repo privé. Alternatief: Netlify (100 GB per maand gratis). Bjarni kiest de host.
+- [ ] **Host kiezen** (advies Cloudflare Pages, Bjarni heeft al een Cloudflare-account voor WebGen).
+- [ ] Twee GitHub-secrets toevoegen voor het publiceren (Cloudflare API-token met Pages-rechten + account-id). Claude kan secrets niet zelf aanmaken (de proxy blokkeert het).
+- [ ] Claude: stap "publiceren naar Cloudflare" toevoegen aan `.github/workflows/update-films.yml` (de site publiceert dan bij elke wijziging en elke wekelijkse run). Beide links werken zolang de repo openbaar is.
+- [ ] Testers de nieuwe link geven (bv. `naam.pages.dev`; later eventueel een eigen domein, nooit zelf kopen: eerst vragen).
+- [ ] Alle verwijzingen naar `bert69420.github.io` en de repo uit de app halen: `og:image`/`og:url` in `index.html`, `README.md`, `TODO.md`, en in `privacy.html` het contact (GitHub-issues) vervangen door een e-mailadres. **Bjarni geeft een mailadres** (liefst apart voor de app).
+- [ ] Controleren dat de nieuwe link werkt op een echte iPhone (installeren op beginscherm, opnieuw openen, geen verwijzing meer naar GitHub).
+- [ ] **Op de dag zelf: repo privé zetten** (GitHub > Settings > onderaan "Change visibility"). Daarna werkt de oude github.io-link niet meer en vindt niemand de code. Eerst controleren dat Pages en Actions nog werken (privé-repo: 2000 gratis Actions-minuten per maand; één wekelijkse run van ± 30 min past ruim).
+- [ ] Oude Pages-link nog even laten verwijzen naar de nieuwe, als testers die nog gebruiken (kan enkel zolang de repo openbaar is).
+- [ ] Aandachtspunt: de bestanden van de site (zoeklijsten, details, regisseurs) blijven te downloaden door wie de link kent, want de app laadt ze. Alleen een echte server (Cloudflare Workers + D1, zie App Store) lost dat volledig op, en lost ook de TMDB-regel over opslag en afgeleide producten op.
+- [ ] Oude git-geschiedenis met oude lijsten: een privé-repo verbergt ze; bij een publieke herpublicatie opnieuw beginnen zonder geschiedenis.
 
 ## Feedback van testers (7 dec)
 - [ ] Klikken op een logo opent een zoekopdracht op de dienst (Netflix, Prime Video, VRT MAX, GoPlay) of de TMDB-pagina; echt "toevoegen aan mijn lijst" kan niet (geen publieke API). Op een echte iPhone testen of de app opent.
@@ -20,10 +33,10 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 ## App Store (iOS)
 - [ ] Beslissen: native verpakking (Capacitor) of eerst enkel PWA. Een kale webpagina in een scherm wordt vaak geweigerd (richtlijn 4.2); er moet iets bijkomen dat de website niet kan (meldingen, deelknop, widget).
 - [ ] Apple Developer-account (€99 per jaar) en een Mac met Xcode (of een build-dienst).
-- [ ] Privacybeleid op een eigen pagina, plus privacyantwoorden in App Store Connect.
-- [ ] Eigen naam en icoon vrij van merkrechten (nu "Trailers", waarschijnlijk bezet in de Store).
+- [x] Privacybeleid op een eigen pagina (v63). Nog: de privacyantwoorden in App Store Connect.
+- [ ] Eigen naam en icoon vrij van merkrechten (nu "Trailers", waarschijnlijk bezet in de Store). Bjarni kiest later; geen Nederlandse naam, want de app moet buiten België werken. Voorstellen (7 dec, vrij in de US- en BE-App Store, .com en .app lijken vrij): Reelswipe (favoriet), Trailerroll, Previewpick; Swipeflick en Trailerpick hebben een bezet .com. Bezet: FlickPick, ReelMatch, ReelPick, WatchWise, SneakPeek, ScreenPick, NextReels, Cinematch, Trailr, TrailerSwiper, Zapt. Vermijd "flix" en "tube". Eerst merkenregister (EU/VS) controleren voor betalen; nooit zelf een domein kopen.
 - [ ] TMDB-voorwaarden (7 dec nagelezen): gratis niet-commercieel gebruik met vermelding is toegestaan; betaalde app, in-app aankopen of advertenties vragen een apart contract (sales@themoviedb.org); gegevens maximaal 6 maanden bewaren en geen afgeleide producten. Grijs gebied: de openbare repo met de volledige lijst en oude versies in de git-geschiedenis, een server lost dat op. Nog uit te zoeken: YouTube-voorwaarden voor embeds in een app, en gebruik van streaminglogo's (merken).
-- [ ] Eigen TMDB-sleutel in de app weghalen; de lijst is vast ingebouwd of wordt van de site geladen.
+- [x] Eigen TMDB-sleutel uit de app gehaald (v63).
 - [ ] Testaccount of uitleg voor de reviewers; schermafbeeldingen voor iPhone en iPad.
 
 ## Review 7 dec (getest met een browser, zie ook chat)
