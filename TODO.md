@@ -29,9 +29,6 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 ## Review 7 dec (getest met een browser, zie ook chat)
 Bugs en zwakke plekken, op volgorde van belang:
 - [ ] **Lijst verloopt op 18 dec.** Zonder GitHub-secret `TMDB_TOKEN` krijgt dan iedereen het scherm "Plak je eigen TMDB-sleutel".
-- [ ] Elke laadfout (offline, lijst kapot, lijst verlopen) toont dat TMDB-sleutelscherm. Vervangen door een gewone melding met knop "Opnieuw proberen"; een verlopen lijst liever tonen met een waarschuwing dan blokkeren.
-- [ ] Land wisselen zonder internet geeft de foutpagina van de browser (de app herlaadt zichzelf).
-- [ ] Opgeslagen gegevens met verkeerde vorm (kapotte `localStorage`) maken de app leeg; ook een `null` in de matches. Gegevens bij het laden controleren.
 - [ ] Telefoon liggend: tekst valt over de bovenbalk. Vergrendelen of een melding "draai je toestel".
 - [ ] Terugknop van de browser of telefoon verlaat de app; trailervenster en filters sluiten er niet mee.
 - [ ] Pijltjestoetsen op desktop doen niets (links = nope, rechts = like, backspace = undo).
@@ -68,6 +65,7 @@ Voorstellen voor features (waarde / werk):
 - "Nieuw" bij films werkt pas na de eerste wekelijkse update (nulpunt is 3 december 2026).
 
 ## Gedaan
+- [x] v52: gewone melding "Geen verbinding" met opnieuw proberen i.p.v. het TMDB-sleutelscherm; verlopen lijst blijft bruikbaar (tot 60 dagen); land wisselen controleert eerst de verbinding; opgeslagen gegevens worden bij het laden gecontroleerd.
 - [x] v50: zoeken in alle ± 57.000 titels op streaming (search-be/nl.json, ook Nederlandse titels), niet enkel de swipelijst.
 - [x] Feedback 7 dec (v49): zoektab op titel, knop "al gezien" (kaart, matches, zoeken), klikbare streaminglogo's, "partner" i.p.v. "vriendin".
 - [x] Undo-knop, zoeken op regisseur, GoPlay (via play.tv) met logo, trailers echt controleren en vervangen via YouTube API (`trailer-cache.json`).
