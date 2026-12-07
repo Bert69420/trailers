@@ -4,6 +4,7 @@ Wat er per versie veranderd is, nieuwste bovenaan. Het versienummer staat ook in
 Bij elke nieuwe versie komt hier een regel bij, in dezelfde commit.
 
 ## 7 december 2026
+- **v59** Pass en like staan symmetrisch (elk in het midden van hun helft), de terugknop zit kleiner links in de hoek. Een tik op een dienstlogo (matches, zoeken, info) toont een venstertje met de naam van de dienst en "Openen". Zoeken op regisseur vindt nu de regisseurs van alle titels, niet enkel van de swipe-lijst.
 - **v58** Zoeken op regisseur: bovenaan het tabblad Zoeken staat een schakelaar Titel | Regisseur. Typ je bij titels een naam van een regisseur, dan verschijnt die als knopje.
 - **v57** Bij een trailer in een 16:9-venster vult de poster nu de ruimte erboven en eronder, scherper en helderder dan de vroegere wazige achtergrond.
 - **v56** Op hoge schermen staat een trailer met ondertitels (het 16:9-venster) nu in het midden van het scherm, met de tekst eronder, in plaats van bovenaan met een lege ruimte eronder.

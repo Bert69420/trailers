@@ -221,7 +221,14 @@
     background: var(--free); color: #04210e; font-size: 8px; font-weight: 800; letter-spacing: 0.4px;
   }
   .logo-more { width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: var(--muted); }
-  a.logo-tile { text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  button.logo-tile { border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; font-family: inherit; }
+  .svc-pop {
+    position: fixed; z-index: 60; max-width: 240px; padding: 10px 12px; border-radius: 12px; background: #2c2c2e; color: #fff;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); font-size: 14px; line-height: 1.35;
+  }
+  .svc-pop b { display: block; font-size: 15px; }
+  .svc-pop small { display: block; color: var(--muted); margin-top: 1px; }
+  .svc-pop a { display: inline-block; margin-top: 8px; color: var(--accent); font-weight: 700; text-decoration: none; }
   .match .logos { justify-content: center; margin-top: 0; }
   .match-item.watched > img, .match-item.watched h4 { opacity: 0.5; }
   .seen-pill { border: 1.5px solid rgba(255,255,255,0.28); background: none; color: #fff; padding: 5px 12px; border-radius: 999px; font: 600 12px var(--font); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -313,8 +320,11 @@
   /* ---------- Controls ---------- */
   .controls {
     position: absolute; left: 0; right: 0; bottom: 98px;
-    display: flex; justify-content: center; align-items: center; gap: 26px; z-index: 10;
+    display: grid; grid-template-columns: 1fr 1fr; justify-items: center; align-items: center; z-index: 10;
   }
+  /* Pass and like each sit in the middle of their half; undo is small and tucked in the left corner. */
+  .controls #btnUndo { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); }
+  .controls #btnUndo:active { transform: translateY(-50%) scale(0.9); }
   .round {
     width: 66px; height: 66px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.12); color: #fff;
     background: linear-gradient(160deg, #2a2a2e, #161618);
@@ -819,7 +829,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "58 (2026-12-07)";
+  const APP_VERSION = "59 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1114,12 +1124,36 @@
       const inner = logoUrl(e.logo) ? `<img src="${esc(logoUrl(e.logo))}" alt="${esc(e.name)}">` : esc(e.name.charAt(0));
       const cls = `logo-tile${e.mine ? " has" : ""}`, tag = e.free ? '<span class="free-tag">GRATIS</span>' : "";
       const url = link ? serviceUrl(e.name, f) : "";
-      return url ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(e.name)}" aria-label="Open ${esc(e.name)}">${inner}${tag}</a>`
-                 : `<span class="${cls}" title="${esc(e.name)}">${inner}${tag}</span>`;
+      return link ? `<button type="button" class="${cls}" data-svc="${esc(e.name)}" data-svcurl="${esc(url)}" data-svcfree="${e.free ? 1 : 0}" aria-label="${esc(e.name)}">${inner}${tag}</button>`
+                  : `<span class="${cls}" title="${esc(e.name)}">${inner}${tag}</span>`;
     });
     if (all.length > max) tiles.push(`<span class="logo-more">+${all.length - max}</span>`);
     return `<div class="logos${all.some(e => e.mine) ? " has-mine" : ""}">${tiles.join("")}</div>`;
   }
+
+  // Tapping a logo shows which service it is, with a link to open it.
+  function closeSvcPop() { const p = $("svcPop"); if (p) p.remove(); }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("button[data-svc]");
+    const pop = $("svcPop");
+    if (pop && e.target.closest("#svcPop")) return;
+    const same = pop && t && pop.dataset.for === t.dataset.svc + "|" + t.dataset.svcurl && pop._tile === t;
+    closeSvcPop();
+    if (!t || same) return;
+    e.stopPropagation();
+    const p = document.createElement("div");
+    p.id = "svcPop"; p.className = "svc-pop"; p.setAttribute("role", "dialog"); p._tile = t;
+    p.dataset.for = t.dataset.svc + "|" + t.dataset.svcurl;
+    const mine = mySubs().has(t.dataset.svc);
+    p.innerHTML = `<b>${esc(t.dataset.svc)}</b><small>${t.dataset.svcfree === "1" ? "Gratis te kijken" : mine ? "Staat in je diensten" : "Streamingdienst"}</small>` +
+      (t.dataset.svcurl ? `<a href="${esc(t.dataset.svcurl)}" target="_blank" rel="noopener noreferrer">Openen ›</a>` : "");
+    document.body.appendChild(p);
+    const r = t.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+    p.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
+  }, true);
+  addEventListener("scroll", closeSvcPop, true);
+  addEventListener("resize", closeSvcPop);
 
   // ---------- TMDB (own key, only used without a valid films.json) ----------
   class TmdbError extends Error { constructor(message, status) { super(message); this.status = status; } }
@@ -2270,11 +2304,27 @@
         });
       }
       allFilms.forEach(f => { if (!have.has(filmKey(f))) pool.push(poolEntry(f)); }); // e.g. GoPlay titles
-      searchPool = pool; searchState = "ready";
+      searchPool = pool; searchState = "ready"; dirIndex = null;
+      loadDirectors(); // every director, not only those of the swipe list; fills in when it arrives
     } catch (e) {
       searchPool = allFilms.map(poolEntry); searchState = "failed"; // fall back to the swipe list
     }
     renderSearch();
+  }
+  async function loadDirectors() {
+    try {
+      const res = await fetch("directors.json");
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!Array.isArray(d.names) || !d.t) return;
+      searchPool.forEach(x => {
+        if (x.f.dir && x.f.dir.length) return;
+        const list = d.t[(x.f.type === "tv" ? "t" : "m") + x.f.id];
+        if (Array.isArray(list)) x.f.dir = list.map(i => d.names[i]).filter(n => typeof n === "string");
+      });
+      dirIndex = null;
+      renderSearch();
+    } catch (e) { /* director search then covers the swipe list only */ }
   }
   function searchHits(q) {
     const words = q.split(/\s+/).filter(Boolean);
@@ -2285,7 +2335,7 @@
   }
   // Search has two modes: by title (the full list) or by director / creator (from the swipe list, which carries them).
   const dirMap = () => {
-    if (!dirIndex) { dirIndex = new Map(); allFilms.forEach(f => (f.dir || []).forEach(n => { if (!dirIndex.has(n)) dirIndex.set(n, []); dirIndex.get(n).push(f); })); }
+    if (!dirIndex) { dirIndex = new Map(); (searchPool ? searchPool.map(x => x.f) : allFilms).forEach(f => (f.dir || []).forEach(n => { if (!dirIndex.has(n)) dirIndex.set(n, []); dirIndex.get(n).push(f); })); }
     return dirIndex;
   };
   function dirMatches(q, max = 8) {
