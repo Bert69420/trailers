@@ -830,7 +830,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "60 (2026-12-07)";
+  const APP_VERSION = "61 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1674,7 +1674,10 @@
   });
 
   // Director search: type a name, tap a suggestion; it works like any other filter.
-  const plain = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // For matching: no accents, no apostrophes or dots ("F.C." = "fc", "Don't" = "dont"), other punctuation becomes a space.
+  const LETTER_FIX = { "ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d", "ł": "l", "ð": "d", "þ": "th", "ı": "i" };
+  const plain = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[øæœßđłðþı]/g, c => LETTER_FIX[c])
+    .replace(/['’‘`´.]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   function renderDirector() {
     const box = $("director");
     if (state.director) {
@@ -2328,9 +2331,14 @@
     } catch (e) { /* director search then covers the swipe list only */ }
   }
   function searchHits(q) {
-    const words = q.split(/\s+/).filter(Boolean);
+    const words = q.split(/\s+/).filter(Boolean), qns = words.join("");
     return searchPool
-      .filter(x => { const all = x.p.join("|"); return words.every(w => all.includes(w)); })
+      .filter(x => {
+        const all = x.p.join("|");
+        if (words.every(w => all.includes(w))) return true;
+        // "spiderman" finds "Spider-Man", "spider man" finds "Spiderman"
+        return (x.n ||= x.p.map(t => t.replace(/ /g, ""))).some(t => t.includes(qns));
+      })
       .sort((a, b) => (b.p.some(t => t.startsWith(q)) - a.p.some(t => t.startsWith(q))) || (b.pop - a.pop))
       .slice(0, 30).map(x => x.f);
   }
