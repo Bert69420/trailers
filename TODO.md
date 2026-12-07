@@ -5,13 +5,29 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 ## Voor het eerst echte gebruikers (volgorde)
 - [ ] **Secret `TMDB_TOKEN` toevoegen in GitHub**, dan de workflow "Lijst vernieuwen" één keer handmatig starten. Zonder dit verloopt de lijst op 17 december 2026.
 - [ ] Controleren op een echte iPhone en Android: afspelen, geluid na de eerste tik, hervatten na het scherm sluiten, filters, uitleg bij het eerste bezoek.
-- [ ] YouTube Data API-sleutel: per trailer controleren of hij in België afspeelt en een werkende kiezen (bijv. Bob's Burgers).
+- [ ] Secret `YOUTUBE_API_KEY` toevoegen in GitHub (optioneel, maar nodig voor trailercontrole en zoeken in de wekelijkse update). De sleutel die in de chat stond: beperken tot YouTube Data API v3 en liefst vervangen.
 - [ ] Terugkeer meten (event `terug` als iemand opent die al geswipet heeft), zodat je terugkomers ziet.
 - [ ] Feedbackknop in Instellingen (WhatsApp, mail of formulier).
 - [ ] Korte privacyzin in de app: YouTube en TMDB zien het IP-adres; GoatCounter telt anoniem.
 - [ ] Officieel TMDB-logo in de footer (TODO-regel in `index.html`, logo van https://www.themoviedb.org/about/logos-attribution).
 - [ ] TMDB-token vernieuwen op themoviedb.org en daarna de GitHub secret bijwerken.
 - [ ] Oude repo `Bert69420/Belbord` verwijderen (Settings > Danger zone), samen met de Routines en koude mails die erop draaien.
+
+## Feedback van testers (7 dec)
+- [ ] Zoeken op titel, met de streamingdiensten erbij (3 testers vroegen dit).
+- [ ] Klikken op een streamingdienst opent de titel in die app of site (deeplink, liefst met "toevoegen aan mijn lijst").
+- [ ] Een titel aanduiden als reeds gekeken.
+- [ ] "Vriendin" vervangen door "partner" in de teksten.
+- [ ] Prijs: één tester zou er niet voor betalen. Bepaalt of betaald of gratis met een tip-pot in de App Store past.
+
+## App Store (iOS)
+- [ ] Beslissen: native verpakking (Capacitor) of eerst enkel PWA. Een kale webpagina in een scherm wordt vaak geweigerd (richtlijn 4.2); er moet iets bijkomen dat de website niet kan (meldingen, deelknop, widget).
+- [ ] Apple Developer-account (€99 per jaar) en een Mac met Xcode (of een build-dienst).
+- [ ] Privacybeleid op een eigen pagina, plus privacyantwoorden in App Store Connect.
+- [ ] Eigen naam en icoon vrij van merkrechten (nu "Trailers", waarschijnlijk bezet in de Store).
+- [ ] TMDB-voorwaarden voor commercieel gebruik, YouTube-voorwaarden voor embeds in een app, en gebruik van streaminglogo's (merken).
+- [ ] Eigen TMDB-sleutel in de app weghalen; de lijst is vast ingebouwd of wordt van de site geladen.
+- [ ] Testaccount of uitleg voor de reviewers; schermafbeeldingen voor iPhone en iPad.
 
 ## Keuzes die nog open staan
 - [ ] Accounts: optioneel of verplicht, en met welke dienst (bijv. Supabase)? Nu is er bewust geen account. Pas nodig als gebruikers hun lijst op meer toestellen willen of meldingen willen.
@@ -21,12 +37,10 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [ ] TMDB-voorwaarden controleren voordat er ooit geld wordt verdiend met de app.
 
 ## Ideeën: features
-- [ ] Laatste swipe ongedaan maken.
 - [ ] Matches delen of samen kiezen met iemand anders (via link, zonder account).
-- [ ] Installeerbaar maken op het beginscherm (PWA).
-- [ ] Korte plot bij een titel, zoeken op titel.
+- [ ] Korte plot bij een titel.
 - [ ] Huren of kopen tonen als een titel niet op streaming staat.
-- [ ] GoPlay en VTM GO ontbreken grotendeels in TMDB (tweede bron nodig, bijv. Streaming Availability API).
+- [ ] VTM GO ontbreekt grotendeels in TMDB (GoPlay is opgelost via play.tv).
 - [ ] "HBO Max" en "HBO Max Amazon Channel" samenvoegen in de abonnementenlijst van Instellingen.
 - [ ] Taal van de app kiezen (Nederlands of Engels).
 
@@ -37,6 +51,8 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - "Nieuw" bij films werkt pas na de eerste wekelijkse update (nulpunt is 3 december 2026).
 
 ## Gedaan
+- [x] Undo-knop, zoeken op regisseur, GoPlay (via play.tv) met logo, trailers echt controleren en vervangen via YouTube API (`trailer-cache.json`).
+- [x] Installeerbaar op het beginscherm (manifest en iconen).
 - [x] Nieuwe YouTube-speler: één vaste speler, volledig scherm voor NL/EN, venster met ondertitels voor andere talen.
 - [x] Lijst van 1978 titels met sagas, klassiekers, decennia en "Nieuw"; overzichtelijk filtervenster met teller.
 - [x] Streaminglogo's boven de knoppen, meerdere genres tegelijk, uitleg bij het eerste bezoek.
