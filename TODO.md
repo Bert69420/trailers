@@ -48,6 +48,7 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - "Nieuw" bij films werkt pas na de eerste wekelijkse update (nulpunt is 3 december 2026).
 
 ## Gedaan
+- [x] v50: zoeken in alle ± 57.000 titels op streaming (search-be/nl.json, ook Nederlandse titels), niet enkel de swipelijst.
 - [x] Feedback 7 dec (v49): zoektab op titel, knop "al gezien" (kaart, matches, zoeken), klikbare streaminglogo's, "partner" i.p.v. "vriendin".
 - [x] Undo-knop, zoeken op regisseur, GoPlay (via play.tv) met logo, trailers echt controleren en vervangen via YouTube API (`trailer-cache.json`).
 - [x] Installeerbaar op het beginscherm (manifest en iconen).
@@ -59,3 +60,7 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [x] Wekelijkse automatische vernieuwing van de lijst (GitHub Action; secret nog toe te voegen).
 - [x] Validatieplan voor marketing en rondvraag (doc).
 - [x] Bovenbalk en matchscherm vernieuwd; opruiming van de code.
+
+## Ideeën zoeken
+- [ ] Bij titels zonder trailer een link "Zoek trailer op YouTube" tonen.
+- [ ] Zoeklijst verkleinen als het laden op een trage verbinding te lang duurt (nu 2,8 MB gecomprimeerd, enkel bij openen van de tab).

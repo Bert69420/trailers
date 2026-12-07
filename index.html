@@ -768,7 +768,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "49 (2026-12-07)";
+  const APP_VERSION = "50 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -940,6 +940,8 @@
   // ---------- Data and deck ----------
   let allFilms = [];     // every title we loaded (films and series)
   let providerInfo = {}; // service name -> { logo, free }
+  let searchPool = null, searchState = "idle", lastHits = []; // full search list (see "Search" below)
+  const searchProviders = {};
   let listInfo = null;   // generated/expires dates of films.json
   let films = [];        // the deck: titles matching the current tab, mood and filters
   let index = 0;         // position of the top card in `films`
@@ -1024,7 +1026,7 @@
       const e = byName.get(b) || { name: b, free: false, mine: false, logo: null };
       e.free = e.free || free;
       e.mine = e.mine || mine.has(n) || mine.has(b);
-      e.logo = e.logo || providerInfo[b]?.logo || providerInfo[n]?.logo || null;
+      e.logo = e.logo || providerInfo[b]?.logo || providerInfo[n]?.logo || searchProviders[b]?.logo || searchProviders[n]?.logo || null;
       byName.set(b, e);
     });
     const all = [...byName.values()].sort((a, b) => (b.mine - a.mine) || (b.free - a.free));
@@ -1234,6 +1236,7 @@
     }));
     providerInfo = catalogue;
     listInfo = info;
+    searchPool = null; searchState = "idle"; // the full search list belongs to the country
     if (state.subs === null) {
       state.subs = Object.entries(providerInfo).filter(([n, p]) => p.free && (TOP_SERVICES[REGION] || []).includes(n) && !FRENCH_SERVICES.includes(n)).map(([n]) => n);
       saveState();
@@ -2118,19 +2121,57 @@
   });
 
   // ---------- Search: find any title and see where to watch it ----------
+  // The deck (films-xx.json) only holds popular titles with a trailer. Search uses the full list of everything that is on
+  // streaming in your country (search-xx.json, loaded the first time you open the tab); deck titles keep their extra data.
+  const THUMB = "https://image.tmdb.org/t/p/w185/";
+  const poolEntry = f => ({ f, p: [plain(f.title)], pop: f.rating || 0 });
+  async function loadSearchIndex() {
+    if (searchState !== "idle") return;
+    searchState = "loading"; renderSearch();
+    try {
+      const res = await fetch(COUNTRIES[REGION].file.replace("films-", "search-"));
+      if (!res.ok) throw new Error("search list " + res.status);
+      const d = await res.json();
+      const names = Array.isArray(d.names) ? d.names.map(String) : [];
+      Object.entries(d.providers || {}).forEach(([n, p]) => { searchProviders[n] = { logo: p && p.logo, free: !!(p && p.free) }; });
+      const deck = new Map(allFilms.map(f => [filmKey(f), f]));
+      const pool = [], have = new Set();
+      for (const a of d.items) {
+        const type = a[0] ? "tv" : "movie", id = Number(a[1]), key = `${type}-${id}`;
+        if (!Number.isFinite(id) || typeof a[2] !== "string") continue;
+        have.add(key);
+        const alts = (Array.isArray(a[6]) ? a[6] : []).filter(x => typeof x === "string");
+        const base = deck.get(key);
+        if (base) { pool.push({ f: base, p: [plain(base.title), ...alts.map(plain)], pop: Number(a[7]) || 0 }); continue; }
+        const svc = (Array.isArray(a[5]) ? a[5] : []).map(i => names[i]).filter(Boolean);
+        const free = svc.filter(n => searchProviders[n]?.free);
+        pool.push({
+          f: { type, id, title: a[2], year: String(a[3] || ""), poster: /^[\w-]+\.jpg$/.test(a[4]) ? THUMB + a[4] : "", services: svc.filter(n => !free.includes(n)), free,
+               genres: [], dir: [], trailerKeys: [], rating: Number(a[8]) || 0, runtime: null, seasons: null },
+          p: [plain(a[2]), ...alts.map(plain)], pop: Number(a[7]) || 0
+        });
+      }
+      allFilms.forEach(f => { if (!have.has(filmKey(f))) pool.push(poolEntry(f)); }); // e.g. GoPlay titles
+      searchPool = pool; searchState = "ready";
+    } catch (e) {
+      searchPool = allFilms.map(poolEntry); searchState = "failed"; // fall back to the swipe list
+    }
+    renderSearch();
+  }
   function searchHits(q) {
     const words = q.split(/\s+/).filter(Boolean);
-    return allFilms.map(f => ({ f, p: plain(f.title) }))
-      .filter(x => words.every(w => x.p.includes(w)))
-      .sort((a, b) => (b.p.startsWith(q) - a.p.startsWith(q)) || ((b.f.rating || 0) - (a.f.rating || 0)))
-      .slice(0, 25).map(x => x.f);
+    return searchPool
+      .filter(x => { const all = x.p.join("|"); return words.every(w => all.includes(w)); })
+      .sort((a, b) => (b.p.some(t => t.startsWith(q)) - a.p.some(t => t.startsWith(q))) || (b.pop - a.pop))
+      .slice(0, 30).map(x => x.f);
   }
   function renderSearch() {
     const q = plain($("searchInput").value).trim();
+    if (searchState === "loading" || !searchPool) { $("searchList").innerHTML = '<p class="hint">Zoeklijst laden…</p>'; return; }
     if (q.length < 2) { $("searchList").innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om de dienst te openen.</p>'; return; }
-    const hits = searchHits(q);
-    if (!hits.length) { $("searchList").innerHTML = '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet in mijn lijst voor ' + esc(COUNTRIES[REGION].name) + '. Ik toon enkel titels die op streaming staan.</div>'; return; }
-    $("searchList").innerHTML = hits.map(f => `
+    lastHits = searchHits(q);
+    if (!lastHits.length) { $("searchList").innerHTML = '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet op een streamingdienst in ' + esc(COUNTRIES[REGION].name) + ', of je schreef hem anders.</div>'; return; }
+    $("searchList").innerHTML = lastHits.map(f => `
       <div class="match-item${isWatched(f) ? " watched" : ""}" data-key="${esc(filmKey(f))}">
         <img src="${esc(f.poster)}" alt="" loading="lazy">
         <div class="body">
@@ -2148,7 +2189,7 @@
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
     const key = btn.closest(".match-item").dataset.key;
-    const f = allFilms.find(x => filmKey(x) === key);
+    const f = lastHits.find(x => filmKey(x) === key);
     if (!f) return;
     if (btn.dataset.act === "play") { openTrailer(f.trailerKeys); return; }
     if (btn.dataset.act === "seen") toggleWatched(f);
@@ -2333,7 +2374,7 @@
       if (filterDirty) { filterDirty = false; applyFilter(); } else render();
     } else {
       stopPreviews();
-      if (name === "matches") renderMatches(); else if (name === "search") renderSearch(); else renderSettings();
+      if (name === "matches") renderMatches(); else if (name === "search") { loadSearchIndex(); renderSearch(); } else renderSettings();
     }
   }
   $("tabbar").addEventListener("click", e => {
