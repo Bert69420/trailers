@@ -194,14 +194,6 @@
   }
   .kind.tv { background: #8b7bff; }
   .kind.saga { background: var(--cinema); color: #000; }
-  .card.overlay.sagacard { background: radial-gradient(circle at 50% 30%, #3a1822 0%, #15090d 55%, #0b0b0d 100%) !important; }
-  .saga-fan { position: absolute; left: 0; right: 0; top: 70px; height: 360px; pointer-events: none; }
-  .saga-fan i {
-    position: absolute; left: 50%; top: 0; width: 190px; height: 285px; margin-left: -95px; border-radius: 14px;
-    background: #222 center / cover no-repeat; box-shadow: 0 14px 34px rgba(0,0,0,0.6);
-    transform: translateX(var(--x)) rotate(var(--r));
-  }
-  .saga-fan i:nth-child(2) { z-index: 1; top: 14px; }
   .saga-hint { font-size: 13px; opacity: 0.6; line-height: 1.35; margin-top: 4px; }
   .kind.movie { background: #ff375f; }
   .card .genre { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8; margin-bottom: 6px; }
@@ -248,7 +240,6 @@
     border-radius: 999px; background: rgba(0,0,0,0.5); color: #fff; font: 600 14px var(--font);
     cursor: pointer; backdrop-filter: blur(10px);
   }
-  .card .trailer-btn.inline { position: static; display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; pointer-events: auto; background: rgba(255,255,255,0.16); }
   .stamp {
     position: absolute; top: 130px; z-index: 2; font-size: 36px; font-weight: 900; letter-spacing: 2px;
     padding: 2px 14px; border: 5px solid; border-radius: 12px; opacity: 0; pointer-events: none;
@@ -769,7 +760,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "50 (2026-12-07)";
+  const APP_VERSION = "51 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1379,13 +1370,12 @@
       if (entries.length < 2) return;
       const members = entries.map(e => e.f);
       const best = members[0]; // the list is sorted best first
-      const looks = [...members].sort((a, b) => b.rating - a.rating).slice(0, 3).sort(byYear);
       const years = members.map(f => Number(f.year)).filter(Boolean);
       const uniq = key => [...new Set(members.flatMap(f => f[key]))];
       const card = {
-        isSaga: true, sagaId: id, type: "movie", id: -id, title: best.collection.name, poster: looks[0].poster,
-        posters: looks.map(f => f.poster), n: members.length, year: years.length ? Math.min(...years) : "", yearTo: years.length ? Math.max(...years) : "",
-        genres: best.genres, services: uniq("services"), free: uniq("free"), trailerKeys: best.trailerKeys, lang: "en", inCinema: false,
+        isSaga: true, sagaId: id, type: "movie", id: -id, title: best.collection.name, poster: best.poster,
+        n: members.length, year: years.length ? Math.min(...years) : "", yearTo: years.length ? Math.max(...years) : "",
+        genres: best.genres, services: uniq("services"), free: uniq("free"), trailerKeys: best.trailerKeys, lang: best.lang, inCinema: false,
         rating: members.reduce((sum, f) => sum + f.rating, 0) / members.length, _rank: best._rank, _r: best._r,
         memberKeys: members.map(filmKey), lead: best
       };
@@ -1631,31 +1621,21 @@
       <div class="stamp like">LIKE</div>
       <div class="stamp nope">NOPE</div>
       <div class="info">
-        <div class="kind-row"><span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}${SEEN_BTN}</div>
+        <div class="kind-row">${kindLabel(f)}${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}${SEEN_BTN}</div>
         <div class="genre">${esc(f.genres.slice(0, 2).map(genreLabel).join(" · "))}</div>
         <h2>${esc(f.title)}</h2>
-        <div class="meta">${esc(metaLine(f))}</div>
+        <div class="meta">${esc(metaText(f))}</div>
+        ${sagaHint(f)}
         ${logosHtml(f)}
       </div>`;
   }
 
-  function sagaCardHtml(f) {
-    const fan = f.posters.map((u, i) => `<i style="background-image:url('${esc(u)}');--r:${(i - (f.posters.length - 1) / 2) * 9}deg;--x:${(i - (f.posters.length - 1) / 2) * 62}px"></i>`).join("");
-    return `
-      <div class="saga-fan">${fan}</div>
-      <div class="stamp like">LIKE</div>
-      <div class="stamp nope">NOPE</div>
-      <div class="info">
-        <div class="kind-row"><span class="kind saga">SAGA</span>${SEEN_BTN}</div>
-        <h2>${esc(f.title)}</h2>
-        <div class="meta">${f.n} films${f.year ? ` · ${esc(f.year)}${f.yearTo && f.yearTo !== f.year ? "–" + esc(f.yearTo) : ""}` : ""}</div>
-        <div class="saga-hint">Eén keuze voor alle films: rechts bewaart de saga, links slaat ze allemaal over.</div>
-        ${f.trailerKeys.length ? `<button class="trailer-btn inline" type="button">${ICON.play}Trailer bekijken</button>` : ""}
-      </div>`;
-  }
+  // A saga card looks like a normal card (poster, trailer that plays on the card); only the label and the line under the title differ.
+  const kindLabel = f => (f.isSaga ? '<span class="kind saga">SAGA</span>' : `<span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>`);
+  const metaText = f => (f.isSaga ? `${f.n} films${f.year ? ` · ${f.year}${f.yearTo && f.yearTo !== f.year ? "–" + f.yearTo : ""}` : ""}` : metaLine(f));
+  const sagaHint = f => (f.isSaga ? '<div class="saga-hint">Eén keuze voor alle films: rechts bewaart de saga, links slaat ze allemaal over.</div>' : "");
 
   function cardHtml(f) {
-    if (f.isSaga) return sagaCardHtml(f);
     if (windowLayout(f)) return cinemaCardHtml(f);
     return `
       <div class="shade"></div>
@@ -1663,10 +1643,11 @@
       <div class="stamp nope">NOPE</div>
       ${f.trailerKeys.length ? `<button class="trailer-btn" type="button">${ICON.play}Trailer</button>` : ""}
       <div class="info">
-        <div class="kind-row"><span class="kind ${f.type}">${f.type === "tv" ? "SERIE" : "FILM"}</span>${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}${SEEN_BTN}</div>
+        <div class="kind-row">${kindLabel(f)}${newPill(f)}${f.inCinema ? '<span class="cinema-inline">In de cinema</span>' : ""}${SEEN_BTN}</div>
         <div class="genre">${esc(f.genres.slice(0, 2).map(genreLabel).join(" · "))}</div>
         <h2>${esc(f.title)}</h2>
-        <div class="meta">${esc(metaLine(f))}</div>
+        <div class="meta">${esc(metaText(f))}</div>
+        ${sagaHint(f)}
         ${logosHtml(f)}
       </div>`;
   }
@@ -1675,9 +1656,7 @@
     const card = document.createElement("div");
     card.className = "card";
     // Solid #222 under the poster so cards behind never show through while it loads.
-    if (f.isSaga) {
-      card.classList.add("sagacard");
-    } else if (windowLayout(f)) {
+    if (windowLayout(f)) {
       card.classList.add("cinema");
       card.style.setProperty("--poster", `url("${f.poster}")`);
     } else {
@@ -1753,7 +1732,6 @@
       $("stack").insertBefore(makeCard(f, depth), $("empty"));
     });
     wakeInfo();
-    if (films[index].isSaga) { hostEl().classList.add("off"); pauseTrailer(); return; }
     setHostMode(films[index]);
     playTrailer(films[index].trailerKeys);
   }
