@@ -269,7 +269,7 @@
   }
   .yt-host.off { display: none !important; }
   .yt-host.dragging { transition: none; }
-  .yt-host .hbg { display: none; position: absolute; inset: -40px; background: var(--poster) center / cover no-repeat; filter: blur(34px) brightness(0.5) saturate(1.3); }
+  .yt-host .hbg { display: none; position: absolute; inset: -8px; background: linear-gradient(to bottom, rgba(0,0,0,0.45), rgba(0,0,0,0) 18%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.62) 100%), var(--poster) center / cover no-repeat; filter: blur(2px) brightness(0.75) saturate(1.1); }
   .yt-host.cinema .hbg { display: block; }
   .yt-host .hwin { position: absolute; overflow: hidden; background: #000 var(--poster) center / cover no-repeat; }
   .yt-host.cover .hwin { inset: 0; }
@@ -284,8 +284,8 @@
   /* Cards of subtitled titles (.cinema) and the transparent top card (.overlay) */
   .card.cinema { background: #111; display: block; }
   .card.cinema::before {
-    content: ""; position: absolute; inset: -40px; background: var(--poster) center / cover no-repeat;
-    filter: blur(34px) brightness(0.5) saturate(1.3);
+    content: ""; position: absolute; inset: -8px; background: linear-gradient(to bottom, rgba(0,0,0,0.45), rgba(0,0,0,0) 18%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.62) 100%), var(--poster) center / cover no-repeat;
+    filter: blur(2px) brightness(0.75) saturate(1.1);
   }
   .card.cinema .info { margin-top: 14px; }
   .card.cinema .window {
@@ -808,7 +808,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "56 (2026-12-07)";
+  const APP_VERSION = "57 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.

@@ -4,6 +4,7 @@ Wat er per versie veranderd is, nieuwste bovenaan. Het versienummer staat ook in
 Bij elke nieuwe versie komt hier een regel bij, in dezelfde commit.
 
 ## 7 december 2026
+- **v57** Bij een trailer in een 16:9-venster vult de poster nu de ruimte erboven en eronder, scherper en helderder dan de vroegere wazige achtergrond.
 - **v56** Op hoge schermen staat een trailer met ondertitels (het 16:9-venster) nu in het midden van het scherm, met de tekst eronder, in plaats van bovenaan met een lege ruimte eronder.
 - **v55** Geluidsknop staat linksboven, naast de filterknop.
 - **v54** Infovenster per titel: plot, tagline, cast, regie, waar te kijken en de trailer. Open het met het ⓘ-knopje op de kaart, of door te tikken bij matches en zoeken. Een saga toont de lijst met films.
