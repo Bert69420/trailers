@@ -11,10 +11,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const PARALLEL = 16;
 const MAX_NAMES = 3;
-const headers = process.env.TMDB_TOKEN ? { Authorization: `Bearer ${process.env.TMDB_TOKEN}` } : {};
+// TMDB gives two kinds of credentials: the long "API Read Access Token" (Bearer) or the 32-character "API Key" (query parameter).
+const TOKEN = process.env.TMDB_TOKEN || "";
+const IS_KEY = /^[0-9a-f]{32}$/i.test(TOKEN);
+const headers = TOKEN && !IS_KEY ? { Authorization: `Bearer ${TOKEN}` } : {};
 
 async function tmdb(path, attempt = 1) {
-  const res = await fetch(TMDB_BASE + path, { headers });
+  const res = await fetch(TMDB_BASE + path + (IS_KEY ? (path.includes("?") ? "&" : "?") + "api_key=" + TOKEN : ""), { headers });
   if (res.status === 429 && attempt <= 5) {
     await new Promise(r => setTimeout(r, Number(res.headers.get("retry-after") || 2) * 1000));
     return tmdb(path, attempt + 1);

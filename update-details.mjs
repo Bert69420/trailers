@@ -8,11 +8,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const CHUNKS = 40;
 const PARALLEL = 12;
-const headers = process.env.TMDB_TOKEN ? { Authorization: `Bearer ${process.env.TMDB_TOKEN}` } : {};
+// TMDB gives two kinds of credentials: the long "API Read Access Token" (Bearer) or the 32-character "API Key" (query parameter).
+const TOKEN = process.env.TMDB_TOKEN || "";
+const IS_KEY = /^[0-9a-f]{32}$/i.test(TOKEN);
+const headers = TOKEN && !IS_KEY ? { Authorization: `Bearer ${TOKEN}` } : {};
 
 async function tmdb(path, params = {}, attempt = 1) {
   const url = new URL(TMDB_BASE + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  if (IS_KEY) url.searchParams.set("api_key", TOKEN);
   const res = await fetch(url, { headers });
   if (res.status === 429 && attempt <= 4) {
     await new Promise(r => setTimeout(r, Number(res.headers.get("retry-after") || 2) * 1000));

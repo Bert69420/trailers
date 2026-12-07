@@ -62,11 +62,15 @@ const GOPLAY_URL = "https://www.play.tv/programmas";
 const GOPLAY = "GoPlay";
 const goplayIds = { movie: new Set(), tv: new Set() };
 
-const headers = process.env.TMDB_TOKEN ? { Authorization: `Bearer ${process.env.TMDB_TOKEN}` } : {};
+// TMDB gives two kinds of credentials: the long "API Read Access Token" (Bearer) or the 32-character "API Key" (query parameter).
+const TOKEN = process.env.TMDB_TOKEN || "";
+const IS_KEY = /^[0-9a-f]{32}$/i.test(TOKEN);
+const headers = TOKEN && !IS_KEY ? { Authorization: `Bearer ${TOKEN}` } : {};
 
 async function tmdb(path, params = {}, attempt = 1) {
   const url = new URL(TMDB_BASE + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  if (IS_KEY) url.searchParams.set("api_key", TOKEN);
   const res = await fetch(url, { headers });
   if (res.status === 429 && attempt <= 4) {
     const wait = Number(res.headers.get("retry-after") || 2) * 1000;
