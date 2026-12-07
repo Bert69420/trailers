@@ -9,7 +9,7 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [ ] Terugkeer meten (event `terug` als iemand opent die al geswipet heeft), zodat je terugkomers ziet.
 - [ ] Feedbackknop in Instellingen (WhatsApp, mail of formulier).
 - [ ] Korte privacyzin in de app: YouTube en TMDB zien het IP-adres; GoatCounter telt anoniem.
-- [ ] Officieel TMDB-logo in de footer (TODO-regel in `index.html`, logo van https://www.themoviedb.org/about/logos-attribution).
+- [x] Officieel TMDB-logo + melding onderaan Instellingen (v62). Voor de App Store eventueel prominenter plaatsen (voorwaarden: "prominently in or on Your Application").
 - [ ] TMDB-token vernieuwen op themoviedb.org en daarna de GitHub secret bijwerken.
 - [ ] Oude repo `Bert69420/Belbord` verwijderen (Settings > Danger zone), samen met de Routines en koude mails die erop draaien.
 
@@ -22,7 +22,7 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [ ] Apple Developer-account (€99 per jaar) en een Mac met Xcode (of een build-dienst).
 - [ ] Privacybeleid op een eigen pagina, plus privacyantwoorden in App Store Connect.
 - [ ] Eigen naam en icoon vrij van merkrechten (nu "Trailers", waarschijnlijk bezet in de Store).
-- [ ] TMDB-voorwaarden voor commercieel gebruik, YouTube-voorwaarden voor embeds in een app, en gebruik van streaminglogo's (merken).
+- [ ] TMDB-voorwaarden (7 dec nagelezen): gratis niet-commercieel gebruik met vermelding is toegestaan; betaalde app, in-app aankopen of advertenties vragen een apart contract (sales@themoviedb.org); gegevens maximaal 6 maanden bewaren en geen afgeleide producten. Grijs gebied: de openbare repo met de volledige lijst en oude versies in de git-geschiedenis, een server lost dat op. Nog uit te zoeken: YouTube-voorwaarden voor embeds in een app, en gebruik van streaminglogo's (merken).
 - [ ] Eigen TMDB-sleutel in de app weghalen; de lijst is vast ingebouwd of wordt van de site geladen.
 - [ ] Testaccount of uitleg voor de reviewers; schermafbeeldingen voor iPhone en iPad.
 

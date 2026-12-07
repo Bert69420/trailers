@@ -422,7 +422,10 @@
   .taste-row.neg .bar i { background: #636366; }
   .hint { font-size: 13px; color: var(--muted); line-height: 1.45; padding: 6px 0 10px; }
   .btn-row { padding: 6px 0 12px; }
-  .about { font-size: 12px; color: var(--muted); line-height: 1.5; padding: 4px 4px 20px; }
+  .about { font-size: 12px; color: var(--muted); line-height: 1.5; padding: 4px 4px 8px; }
+  .credits { padding: 8px 4px 28px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .credits img { display: block; width: 150px; height: auto; margin-bottom: 8px; }
+  .credits p { margin: 0; }
 
   /* ---------- Matches ---------- */
   .match-item { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 16px; background: var(--surface); margin-bottom: 10px; }
@@ -830,7 +833,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "61 (2026-12-07)";
+  const APP_VERSION = "62 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -2583,10 +2586,12 @@
 
       <p class="about">
         Trailers · versie ${esc(APP_VERSION)}${expires ? (stale ? ` · lijst verouderd sinds ${esc(expires)}` : ` · lijst geldig tot ${esc(expires)}`) : ""}<br>
-        Je keuzes en smaak blijven op dit toestel. Er is geen account.${GOATCOUNTER ? " Anonieme bezoekcijfers (zonder cookies, zonder titels of smaak) gaan naar GoatCounter." : " Er wordt niets verstuurd."}<br><br>
-        <!-- TODO: replace with official TMDB logo from https://www.themoviedb.org/about/logos-attribution -->
-        This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability via TMDB / JustWatch.
-      </p>`;
+        Je keuzes en smaak blijven op dit toestel. Er is geen account.${GOATCOUNTER ? " Anonieme bezoekcijfers (zonder cookies, zonder titels of smaak) gaan naar GoatCounter." : " Er wordt niets verstuurd."}
+      </p>
+      <div class="credits">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="The Movie Database (TMDB)"><img src="tmdb-logo.svg" alt="TMDB" width="150" height="19"></a>
+        <p>Deze app gebruikt TMDB en de TMDB-API, maar wordt niet goedgekeurd of gesteund door TMDB. Films, series, posters, cast en waar je ze kan kijken komen van TMDB. De streaminggegevens komen via TMDB van JustWatch.</p>
+      </div>`;
   }
 
   function onServiceClick(e) {

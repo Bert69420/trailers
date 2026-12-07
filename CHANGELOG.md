@@ -4,6 +4,7 @@ Wat er per versie veranderd is, nieuwste bovenaan. Het versienummer staat ook in
 Bij elke nieuwe versie komt hier een regel bij, in dezelfde commit.
 
 ## 7 december 2026
+- **v62** Onderaan Instellingen staat nu het officiële TMDB-logo met een duidelijke melding, zoals TMDB vraagt.
 - **v61** Zoeken vindt nu ook titels met leestekens: "fc de kampioenen" vindt F.C. De Kampioenen, "greys anatomy" vindt Grey's Anatomy, "spiderman" vindt Spider-Man. Dat ging bij ± 3200 titels mis.
 - **v60** Fouten eruit: bij titels zoeken verschenen er rare regisseur-knopjes bij korte zoektermen (nu pas vanaf 4 letters en enkel bij een echte naam), regisseurs zoeken is sneller, Escape sluit het dienst-venstertje, en op kleine schermen raakt de terugknop de pass-knop niet meer.
 - **v59** Pass en like staan symmetrisch (elk in het midden van hun helft), de terugknop zit kleiner links in de hoek. Een tik op een dienstlogo (matches, zoeken, info) toont een venstertje met de naam van de dienst en "Openen". Zoeken op regisseur vindt nu de regisseurs van alle titels, niet enkel van de swipe-lijst.
