@@ -228,6 +228,12 @@
     background: var(--free); color: #04210e; font-size: 8px; font-weight: 800; letter-spacing: 0.4px;
   }
   .logo-more { width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: var(--muted); }
+  a.logo-tile { text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .match .logos { justify-content: center; margin-top: 0; }
+  .match-item.watched > img { opacity: 0.5; }
+  .match-item .icon-btn.on { color: var(--free); }
+  .match-item .icon-btn.liked { color: var(--accent); }
+  #searchInput { margin-bottom: 14px; }
   .chip.free { background: rgba(48, 209, 88, 0.28); color: #8cf0a8; }
   .chip.has { background: var(--accent); color: #fff; }
 
@@ -579,6 +585,7 @@
       <div class="controls">
         <button class="round small" id="btnUndo" type="button" aria-label="Ongedaan maken" disabled></button>
         <button class="round nope" id="btnNope" type="button" aria-label="Pass"></button>
+        <button class="round small" id="btnSeen" type="button" aria-label="Al gezien" title="Al gezien"></button>
         <button class="round small" id="btnSound" type="button" aria-label="Geluid"></button>
         <button class="round like" id="btnLike" type="button" aria-label="Like"></button>
       </div>
@@ -588,6 +595,13 @@
     <section class="view scroll-view" id="viewMatches">
       <h1 class="view-title">Matches</h1>
       <div id="matchList"></div>
+    </section>
+
+    <!-- ===== Tab: Zoeken ===== -->
+    <section class="view scroll-view" id="viewSearch">
+      <h1 class="view-title">Zoeken</h1>
+      <input class="field" id="searchInput" type="search" placeholder="Zoek een film of serie" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Zoek een film of serie">
+      <div id="searchList"></div>
     </section>
 
     <!-- ===== Tab 3: Instellingen ===== -->
@@ -603,6 +617,9 @@
       <button type="button" data-tab="matches">
         <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9-9.3A4.9 4.9 0 0 1 12 7a4.9 4.9 0 0 1 9 4.2c-1.5 4.7-9 9.3-9 9.3z"/></svg>Matches
         <span class="badge" id="matchBadge">0</span>
+      </button>
+      <button type="button" data-tab="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Zoeken
       </button>
       <button type="button" data-tab="settings">
         <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Instellingen
@@ -748,7 +765,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "48 (2026-12-04)";
+  const APP_VERSION = "49 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -849,7 +866,7 @@
       any: ["Action", "Adventure", "Science Fiction", "Thriller", "Fantasy", "Comedy"], none: ["Documentary", "TV Movie"], minRating: 6.8 },
     { id: "binge", hint: "Series om te bingen", label: "Binge-avond", types: ["tv"],
       any: ["Drama", "Crime", "Mystery", "Science Fiction", "Action", "Fantasy"], minRating: 7.5, minSeasons: 2 },
-    { id: "date", hint: "Romantisch of grappig", label: "Met je vriendin", types: ["movie", "tv"],
+    { id: "date", hint: "Romantisch of grappig", label: "Met je partner", types: ["movie", "tv"],
       any: ["Romance", "Comedy"], none: ["Horror", "War", "Crime", "Thriller", "Documentary"], minRating: 6 },
     { id: "scary", hint: "Horror en spanning", label: "Griezelen", types: ["movie", "tv"], any: ["Horror", "Thriller", "Mystery"] },
     { id: "family", hint: "Voor iedereen", label: "Familie", types: ["movie", "tv"],
@@ -877,7 +894,7 @@
       showSeen: false,     // show titles I already swiped again
       taste: {}, swipes: 0,
       seen: [], matches: [],
-      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, director: null, sagaSeen: [], yearFrom: null, yearTo: null,
+      type: "movie", mood: "foryou", genres: [], exclude: ["anime"], animeDefault: true, director: null, sagaSeen: [], watched: [], yearFrom: null, yearTo: null,
       country: null,       // BE or NL, asked on the first visit
       servicesDone: false, // the service picker has been shown
       tourDone: false      // the first-time tour has been shown
@@ -895,6 +912,7 @@
         if (!Array.isArray(saved.exclude)) saved.exclude = [];
         if (!saved.animeDefault) { saved.animeDefault = true; if (!saved.exclude.includes("anime")) saved.exclude.push("anime"); } // anime starts excluded; you can switch it back on
         if (!Array.isArray(saved.sagaSeen)) saved.sagaSeen = [];
+        if (!Array.isArray(saved.watched)) saved.watched = []; // titles marked "al gezien"; they never come back in the deck
         if (!saved.onlyMineDefault) { saved.onlyMineDefault = true; saved.onlyMine = true; } // now on by default; you can switch it off
         return { ...defaultState(), ...saved };
       }
@@ -969,6 +987,7 @@
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     heart: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9-9.3A4.9 4.9 0 0 1 12 7a4.9 4.9 0 0 1 9 4.2c-1.5 4.7-9 9.3-9 9.3z"/></svg>',
     undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
     volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></svg>',
     mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'
@@ -976,12 +995,26 @@
 
   $("btnNope").innerHTML = ICON.x;
   $("btnUndo").innerHTML = ICON.undo;
+  $("btnSeen").innerHTML = ICON.eye;
   $("btnLike").innerHTML = ICON.heart;
   document.querySelector(".poster-heart").innerHTML = ICON.heart;
   document.querySelector("#matchTrailer .ico").innerHTML = ICON.play;
 
   // Logos of the services that have the title, your own services first. "X Amazon Channel" counts as X.
-  function logosHtml(f, max = 5) {
+  // Tapping a logo opens that service: a search on the service itself where that works, else the TMDB page of the
+  // title, which links on to each service (via JustWatch).
+  const SEARCH_URL = {
+    "Netflix": q => `https://www.netflix.com/search?q=${q}`,
+    "Amazon Prime Video": q => `https://www.primevideo.com/search?phrase=${q}`,
+    "VRT MAX": q => `https://www.vrt.be/vrtmax/zoeken/?q=${q}`,
+    "GoPlay": q => `https://www.play.tv/zoeken?q=${q}`
+  };
+  function serviceUrl(name, f) {
+    const s = SEARCH_URL[name];
+    if (s) return s(encodeURIComponent(f.title));
+    return f.id > 0 && (f.type === "movie" || f.type === "tv") ? `https://www.themoviedb.org/${f.type}/${f.id}/watch?locale=${REGION}` : "";
+  }
+  function logosHtml(f, max = 5, link = false) {
     const mine = mySubs();
     const channel = n => n.replace(/ (Amazon|Apple TV|Roku Premium|Prime Video) Channel$/i, "");
     const byName = new Map();
@@ -997,7 +1030,10 @@
     if (!all.length) return '<div class="logos"><span class="chip muted">Niet op streaming in ' + COUNTRIES[REGION].name + '</span></div>';
     const tiles = all.slice(0, max).map(e => {
       const inner = logoUrl(e.logo) ? `<img src="${esc(logoUrl(e.logo))}" alt="${esc(e.name)}">` : esc(e.name.charAt(0));
-      return `<span class="logo-tile${e.mine ? " has" : ""}" title="${esc(e.name)}">${inner}${e.free ? '<span class="free-tag">GRATIS</span>' : ""}</span>`;
+      const cls = `logo-tile${e.mine ? " has" : ""}`, tag = e.free ? '<span class="free-tag">GRATIS</span>' : "";
+      const url = link ? serviceUrl(e.name, f) : "";
+      return url ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(e.name)}" aria-label="Open ${esc(e.name)}">${inner}${tag}</a>`
+                 : `<span class="${cls}" title="${esc(e.name)}">${inner}${tag}</span>`;
     });
     if (all.length > max) tiles.push(`<span class="logo-more">+${all.length - max}</span>`);
     return `<div class="logos${all.some(e => e.mine) ? " has-mine" : ""}">${tiles.join("")}</div>`;
@@ -1671,7 +1707,7 @@
     $("empty").classList.add("show");
   }
   $("restartBtn").addEventListener("click", () => {
-    allFilms.filter(f => f.type === state.type).forEach(f => seen.delete(filmKey(f)));
+    allFilms.filter(f => f.type === state.type && !isWatched(f)).forEach(f => seen.delete(filmKey(f)));
     saveState();
     applyFilter();
   });
@@ -1938,7 +1974,7 @@
   function undo() {
     if (busy || !undoStack.length || matchOpen()) return;
     const u = undoStack.pop();
-    state.taste = u.taste; state.swipes = u.swipes;
+    state.taste = u.taste; state.swipes = u.swipes; state.watched = u.watched;
     u.added.forEach(k => seen.delete(k));
     if (u.f.isSaga) state.sagaSeen = state.sagaSeen.filter(id => id !== u.f.sagaId);
     if (!u.match) state.matches = state.matches.filter(m => filmKey(m) !== filmKey(u.f));
@@ -1949,20 +1985,26 @@
     render();
   }
   $("btnUndo").addEventListener("click", undo);
-  function swipe(direction) {
+  // direction: 1 = like, -1 = pass, 0 = "al gezien" (card goes up; no taste learned, never shown again)
+  function swipe(direction, watched = false) {
     if (busy || index >= films.length) return;
     busy = true;
     const top = $("stack").querySelector('.card[data-top="1"]');
     const f = films[index];
     if (top) {
       top.classList.remove("dragging");
-      moveTop(top, `translateX(${direction * 700}px) rotate(${direction * 28}deg)`, "0");
+      moveTop(top, watched ? "translateY(-700px)" : `translateX(${direction * 700}px) rotate(${direction * 28}deg)`, "0");
     }
     const keys = f.isSaga ? [...f.memberKeys, filmKey(f.lead)] : [filmKey(f)];
-    undoStack.push({ f, taste: { ...state.taste }, swipes: state.swipes, added: keys.filter(k => !seen.has(k)), match: state.matches.some(m => filmKey(m) === filmKey(f)) });
+    undoStack.push({ f, taste: { ...state.taste }, swipes: state.swipes, watched: [...state.watched], added: keys.filter(k => !seen.has(k)), match: state.matches.some(m => filmKey(m) === filmKey(f)) });
     if (undoStack.length > 30) undoStack.shift();
     $("btnUndo").disabled = false;
-    if (f.isSaga) { // the whole saga counts as one choice; its films do not come back one by one
+    if (watched) {
+      keys.forEach(k => { seen.add(k); if (!state.watched.includes(k)) state.watched.push(k); });
+      if (f.isSaga) state.sagaSeen.push(f.sagaId);
+      saveState();
+      track("seen");
+    } else if (f.isSaga) { // the whole saga counts as one choice; its films do not come back one by one
       f.memberKeys.forEach(k => seen.add(k));
       state.sagaSeen.push(f.sagaId);
       learn(f.lead, direction);
@@ -1978,15 +2020,24 @@
   }
   $("btnLike").addEventListener("click", () => swipe(1));
   $("btnNope").addEventListener("click", () => swipe(-1));
+  $("btnSeen").addEventListener("click", () => swipe(0, true));
 
   // ---------- Matches ----------
-  function addMatch(f) {
+  function saveMatch(f) {
     if (!state.matches.some(m => filmKey(m) === filmKey(f))) {
       state.matches.unshift({ type: f.type, id: f.id, title: f.title, year: f.year, poster: f.poster, trailerKeys: f.trailerKeys, genres: f.genres, services: f.services, free: f.free, ...(f.isSaga ? { saga: f.n } : {}) });
       saveState();
     }
     updateBadge();
-    showMatch(f);
+  }
+  function addMatch(f) { saveMatch(f); showMatch(f); }
+  // "Al gezien" on a match or a search result: the title is hidden from the deck from now on.
+  const isWatched = f => state.watched.includes(filmKey(f));
+  function toggleWatched(f) {
+    const k = filmKey(f);
+    if (isWatched(f)) { state.watched = state.watched.filter(x => x !== k); if (!state.matches.some(m => filmKey(m) === k)) seen.delete(k); }
+    else { state.watched.push(k); seen.add(k); }
+    saveState(); filterDirty = true;
   }
   function updateBadge() {
     $("matchBadge").textContent = state.matches.length;
@@ -2015,7 +2066,7 @@
     $("matchFilm").textContent = f.title;
     $("matchMeta").textContent = (f.isSaga ? ["Saga", `${f.n} films`, f.year] : [f.type === "tv" ? "Serie" : "Film", f.genres.slice(0, 2).map(genreLabel).join(" · "), f.year]).filter(Boolean).join(" · ");
     $("matchWhere").textContent = onMine ? "Kijk het op jouw diensten" : f.free.length ? "Gratis te kijken" : f.services.length ? "Beschikbaar op" : "";
-    $("matchChips").innerHTML = chipsHtml(f);
+    $("matchChips").innerHTML = logosHtml(f, 6, true);
     burstConfetti();
     try { navigator.vibrate && navigator.vibrate(25); } catch (e) { /* not supported */ }
     $("match").classList.add("show");
@@ -2031,13 +2082,14 @@
       return;
     }
     $("matchList").innerHTML = state.matches.map(m => `
-      <div class="match-item" data-key="${esc(filmKey(m))}">
+      <div class="match-item${isWatched(m) ? " watched" : ""}" data-key="${esc(filmKey(m))}">
         <img src="${esc(m.poster)}" alt="" loading="lazy">
         <div class="body">
           <h4>${esc(m.title)}</h4>
           <div class="sub">${m.saga ? `Saga · ${esc(m.saga)} films` : `${m.type === "tv" ? "Serie" : "Film"} · ${esc(m.year)}`}</div>
-          ${logosHtml({ services: m.services || [], free: m.free || [] }, 4)}
+          ${logosHtml({ type: m.type, id: m.id, title: m.title, services: m.services || [], free: m.free || [] }, 4, true)}
         </div>
+        <button class="icon-btn${isWatched(m) ? " on" : ""}" data-act="seen" aria-label="Al gezien" aria-pressed="${isWatched(m)}">${ICON.eye}</button>
         ${(m.trailerKeys || []).length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
         <button class="icon-btn" data-act="remove" aria-label="Verwijder">${ICON.x}</button>
       </div>`).join("");
@@ -2049,7 +2101,48 @@
     const m = state.matches.find(x => filmKey(x) === key);
     if (!m) return;
     if (btn.dataset.act === "play") openTrailer(m.trailerKeys);
+    else if (btn.dataset.act === "seen") { toggleWatched(m); renderMatches(); }
     else { state.matches = state.matches.filter(x => x !== m); saveState(); updateBadge(); renderMatches(); }
+  });
+
+  // ---------- Search: find any title and see where to watch it ----------
+  function searchHits(q) {
+    const words = q.split(/\s+/).filter(Boolean);
+    return allFilms.map(f => ({ f, p: plain(f.title) }))
+      .filter(x => words.every(w => x.p.includes(w)))
+      .sort((a, b) => (b.p.startsWith(q) - a.p.startsWith(q)) || ((b.f.rating || 0) - (a.f.rating || 0)))
+      .slice(0, 25).map(x => x.f);
+  }
+  function renderSearch() {
+    const q = plain($("searchInput").value).trim();
+    if (q.length < 2) { $("searchList").innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om de dienst te openen.</p>'; return; }
+    const hits = searchHits(q);
+    if (!hits.length) { $("searchList").innerHTML = '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet in mijn lijst voor ' + esc(COUNTRIES[REGION].name) + '. Ik toon enkel titels die op streaming staan.</div>'; return; }
+    $("searchList").innerHTML = hits.map(f => `
+      <div class="match-item${isWatched(f) ? " watched" : ""}" data-key="${esc(filmKey(f))}">
+        <img src="${esc(f.poster)}" alt="" loading="lazy">
+        <div class="body">
+          <h4>${esc(f.title)}</h4>
+          <div class="sub">${f.type === "tv" ? "Serie" : "Film"} · ${esc(metaLine(f))}</div>
+          ${logosHtml(f, 4, true)}
+        </div>
+        ${f.trailerKeys.length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
+        <button class="icon-btn${state.matches.some(m => filmKey(m) === filmKey(f)) ? " liked" : ""}" data-act="like" aria-label="Bewaar bij matches">${ICON.heart}</button>
+        <button class="icon-btn${isWatched(f) ? " on" : ""}" data-act="seen" aria-label="Al gezien" aria-pressed="${isWatched(f)}">${ICON.eye}</button>
+      </div>`).join("");
+  }
+  $("searchInput").addEventListener("input", renderSearch);
+  $("searchList").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const key = btn.closest(".match-item").dataset.key;
+    const f = allFilms.find(x => filmKey(x) === key);
+    if (!f) return;
+    if (btn.dataset.act === "play") { openTrailer(f.trailerKeys); return; }
+    if (btn.dataset.act === "seen") toggleWatched(f);
+    else if (state.matches.some(m => filmKey(m) === key)) { state.matches = state.matches.filter(m => filmKey(m) !== key); saveState(); updateBadge(); filterDirty = true; }
+    else { saveMatch(f); seen.add(key); saveState(); filterDirty = true; }
+    renderSearch();
   });
 
   // ---------- Settings ----------
@@ -2167,7 +2260,7 @@
       state.taste = {}; state.swipes = 0; saveState(); filterDirty = true; renderSettings();
     } else if (e.target.closest("#resetSeen")) {
       if (!confirm("Alle geswipete titels weer tonen?")) return;
-      seen.clear(); state.sagaSeen = []; saveState(); filterDirty = true; renderSettings();
+      seen.clear(); state.watched.forEach(k => seen.add(k)); state.sagaSeen = []; saveState(); filterDirty = true; renderSettings();
     }
   });
   // Search box: all other services of your country; tap one and it joins your list.
@@ -2221,14 +2314,14 @@
   }
   function showTab(name) {
     tab = name;
-    const views = { discover: "viewDiscover", matches: "viewMatches", settings: "viewSettings" };
+    const views = { discover: "viewDiscover", matches: "viewMatches", search: "viewSearch", settings: "viewSettings" };
     for (const [k, id] of Object.entries(views)) $(id).classList.toggle("show", k === name);
     $("tabbar").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
     if (name === "discover") {
       if (filterDirty) { filterDirty = false; applyFilter(); } else render();
     } else {
       stopPreviews();
-      if (name === "matches") renderMatches(); else renderSettings();
+      if (name === "matches") renderMatches(); else if (name === "search") renderSearch(); else renderSettings();
     }
   }
   $("tabbar").addEventListener("click", e => {

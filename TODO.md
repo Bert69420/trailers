@@ -14,10 +14,7 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [ ] Oude repo `Bert69420/Belbord` verwijderen (Settings > Danger zone), samen met de Routines en koude mails die erop draaien.
 
 ## Feedback van testers (7 dec)
-- [ ] Zoeken op titel, met de streamingdiensten erbij (3 testers vroegen dit).
-- [ ] Klikken op een streamingdienst opent de titel in die app of site (deeplink, liefst met "toevoegen aan mijn lijst").
-- [ ] Een titel aanduiden als reeds gekeken.
-- [ ] "Vriendin" vervangen door "partner" in de teksten.
+- [ ] Klikken op een logo opent een zoekopdracht op de dienst (Netflix, Prime Video, VRT MAX, GoPlay) of de TMDB-pagina; echt "toevoegen aan mijn lijst" kan niet (geen publieke API). Op een echte iPhone testen of de app opent.
 - [ ] Prijs: één tester zou er niet voor betalen. Bepaalt of betaald of gratis met een tip-pot in de App Store past.
 
 ## App Store (iOS)
@@ -51,6 +48,7 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - "Nieuw" bij films werkt pas na de eerste wekelijkse update (nulpunt is 3 december 2026).
 
 ## Gedaan
+- [x] Feedback 7 dec (v49): zoektab op titel, knop "al gezien" (kaart, matches, zoeken), klikbare streaminglogo's, "partner" i.p.v. "vriendin".
 - [x] Undo-knop, zoeken op regisseur, GoPlay (via play.tv) met logo, trailers echt controleren en vervangen via YouTube API (`trailer-cache.json`).
 - [x] Installeerbaar op het beginscherm (manifest en iconen).
 - [x] Nieuwe YouTube-speler: één vaste speler, volledig scherm voor NL/EN, venster met ondertitels voor andere talen.
