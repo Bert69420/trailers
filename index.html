@@ -604,6 +604,43 @@
     .setup { padding: calc(var(--safe-top) + 60px) 30px calc(var(--safe-bottom) + 40px); }
     .sheet { padding-bottom: calc(var(--safe-bottom) + 24px); }
   }
+
+  /* ---------- Design pass (v65): one set of radii, one pill, flat controls, quiet colours ---------- */
+  :root { --r-card: 24px; --r-ctl: 14px; --hair: rgba(255, 255, 255, 0.12); --glass: rgba(28, 28, 32, 0.62); }
+  .card, .yt-host { border-radius: var(--r-card); }
+  .card h2 { font-weight: 700; letter-spacing: -0.6px; }
+  .view-title { font-weight: 700; letter-spacing: -0.6px; }
+  .card .shade { background: linear-gradient(to top, rgba(0,0,0,0.94) 0%, rgba(0,0,0,0.72) 30%, rgba(0,0,0,0.2) 56%, rgba(0,0,0,0) 74%); }
+  /* One pill on the card and in the lists */
+  .seen-btn, .trailer-btn, .seen-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 999px;
+    font: 600 13px/1 var(--font); color: #fff; border: 1px solid var(--hair); background: var(--glass);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  }
+  .seen-btn:active, .trailer-btn:active { background: rgba(255, 255, 255, 0.22); }
+  .seen-btn svg, .trailer-btn svg, .seen-pill svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .trailer-btn svg, .seen-pill svg.fill, .seen-btn svg.fill { fill: currentColor; stroke: none; }
+  .seen-pill { background: transparent; color: rgba(255, 255, 255, 0.8); }
+  .match-item .seen-pill { height: 28px; padding: 0 12px; font-size: 12.5px; }
+  .seen-pill.on { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: var(--hair); }
+  .seen-pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* Type tags are labels, not buttons: quiet and small */
+  .kind, .kind.tv, .kind.saga, .kind.movie { background: rgba(255, 255, 255, 0.14); color: #fff; border: 1px solid var(--hair); font-size: 10.5px; font-weight: 700; letter-spacing: 1.2px; padding: 3px 8px; border-radius: 6px; }
+  /* Controls: flat glass, the icon carries the colour */
+  .round { background: var(--glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--hair); box-shadow: none; }
+  .round.nope, .round.like { background: var(--glass); box-shadow: none; }
+  .round.nope { border-color: rgba(255, 69, 58, 0.45); }
+  .round.like { border-color: rgba(48, 209, 88, 0.45); }
+  .round.small { border-color: var(--hair); color: rgba(255, 255, 255, 0.8); }
+  /* Info sheet: genres are tags, not buttons */
+  .d-head .chip { background: transparent; border: 1px solid var(--hair); color: var(--muted); font-size: 12px; font-weight: 600; padding: 3px 9px; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 2px 10px; }
+  /* Search field: our own clear button instead of the browser's blue one */
+  input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; opacity: 0.55; cursor: pointer;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat; }
+  /* Director chips in the search results */
+  .dir-chips .gchip .k { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); margin-right: 8px; }
+  .dir-chips .gchip.on .k { color: rgba(255, 255, 255, 0.8); }
 </style>
 </head>
 <body>
@@ -821,7 +858,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "64 (2026-12-07)";
+  const APP_VERSION = "65 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1063,7 +1100,10 @@
     undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
     volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></svg>',
-    mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'
+    mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8v.1"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    heartLine: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9-9.3A4.9 4.9 0 0 1 12 7a4.9 4.9 0 0 1 9 4.2c-1.5 4.7-9 9.3-9 9.3z"/></svg>'
   };
 
   $("btnNope").innerHTML = ICON.x;
@@ -1631,7 +1671,7 @@
   $("fClose").addEventListener("click", closeFilter);
 
   // ---------- Cards ----------
-  const SEEN_BTN = '<span class="kind-actions"><button class="seen-btn info-btn" type="button">ⓘ Info</button><button class="seen-btn" type="button" data-seen="1">✓ Al gezien</button></span>';
+  const SEEN_BTN = `<span class="kind-actions"><button class="seen-btn info-btn" type="button">${ICON.info}Info</button><button class="seen-btn" type="button" data-seen="1">${ICON.check}Al gezien</button></span>`;
   const newPill = f => (isNew(f) ? `<span class="new-pill">${f.newSeason ? "NIEUW SEIZOEN" : "NIEUW"}</span>` : "");
   function cinemaCardHtml(f) {
     return `
@@ -2060,7 +2100,7 @@
   // "Al gezien" on a match or a search result: the title is hidden from the deck from now on.
   const isWatched = f => state.watched.includes(filmKey(f));
   const infoPill = '<button type="button" class="seen-pill" data-act="info">Info</button>';
-  const seenPill = f => `<button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-act="seen" aria-pressed="${isWatched(f)}">${isWatched(f) ? "✓ Gezien" : "Al gezien?"}</button>`;
+  const seenPill = f => `<button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-act="seen" aria-pressed="${isWatched(f)}">${isWatched(f) ? ICON.check + "Gezien" : "Al gezien?"}</button>`;
   function toggleWatched(f) {
     const k = filmKey(f);
     if (isWatched(f)) { state.watched = state.watched.filter(x => x !== k); if (!state.matches.some(m => filmKey(m) === k)) seen.delete(k); }
@@ -2075,12 +2115,12 @@
   const matchOpen = () => $("match").classList.contains("show");
   // Small burst of hearts and dots behind the poster. Pure CSS animation, nothing is loaded.
   function burstConfetti() {
-    const colors = ["#ff375f", "#ffd60a", "#30d158", "#8b7bff", "#ffffff"];
-    const bits = ["♥", "●", "✦", "♥", "●"];
-    $("confetti").innerHTML = Array.from({ length: 26 }, (_, i) => {
-      const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.4;
+    const colors = ["#ffffff", "#ff375f", "#ffffff", "#ffd60a", "#ffffff"];
+    const bits = ["●", "●", "●", "●", "●"];
+    $("confetti").innerHTML = Array.from({ length: 16 }, (_, i) => {
+      const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.4;
       const dist = 120 + Math.random() * 150;
-      return `<i style="--c:${colors[i % colors.length]};--s:${10 + Math.random() * 14}px;--dx:${Math.cos(angle) * dist}px;--dy:${Math.sin(angle) * dist - 30}px;` +
+      return `<i style="--c:${colors[i % colors.length]};--s:${5 + Math.random() * 6}px;--dx:${Math.cos(angle) * dist}px;--dy:${Math.sin(angle) * dist - 30}px;` +
         `--r:${Math.random() * 540 - 270}deg;--d:${0.1 + Math.random() * 0.25}s">${bits[i % bits.length]}</i>`;
     }).join("");
   }
@@ -2257,8 +2297,8 @@
     if (q.length < 2) { box.innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om te zien welke dienst het is. Zoeken op regisseur kan via “Regisseur” hierboven.</p>'; return; }
     lastHits = searchHits(q);
     const dirs = q.length >= 4 ? dirMatches(q, 2, true) : [];
-    const chips = dirs.length ? `<div class="dir-chips">${dirs.map(x => `<button type="button" class="gchip" data-dir="${esc(x.name)}">🎬 ${esc(x.name)} · ${x.list.length}</button>`).join("")}</div>` : "";
-    if (!lastHits.length) { box.innerHTML = chips + '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet op een streamingdienst in ' + esc(COUNTRIES[REGION].name) + ', of je schreef hem anders.</div>'; return; }
+    const chips = dirs.length ? `<div class="dir-chips">${dirs.map(x => `<button type="button" class="gchip" data-dir="${esc(x.name)}"><span class="k">Regie</span>${esc(x.name)}<small>${x.list.length}</small></button>`).join("")}</div>` : "";
+    if (!lastHits.length) { box.innerHTML = chips + (chips ? '<p class="hint">Geen titel met deze naam. Tik op een regisseur hierboven om zijn titels te zien.</p>' : '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet op een streamingdienst in ' + esc(COUNTRIES[REGION].name) + ', of je schreef hem anders.</div>'); return; }
     box.innerHTML = chips + lastHits.map(searchRow).join("");
   }
   $("searchMode").addEventListener("click", e => {
@@ -2301,9 +2341,9 @@
   function detailActions() {
     if (!detailCtx || detailCtx.ctx === "deck") return "";
     const f = detailCtx.f, liked = state.matches.some(m => filmKey(m) === filmKey(f));
-    return `<div class="d-actions">${f.trailerKeys && f.trailerKeys.length ? `<button type="button" class="seen-pill on" style="background:var(--accent);border-color:var(--accent);color:#fff" data-d="play">▶ Trailer</button>` : ""}
-      <button type="button" class="seen-pill${liked ? " on" : ""}" data-d="like">${liked ? "♥ Bewaard" : "♡ Bewaar"}</button>
-      <button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-d="seen">${isWatched(f) ? "✓ Gezien" : "Al gezien?"}</button></div>`;
+    return `<div class="d-actions">${f.trailerKeys && f.trailerKeys.length ? `<button type="button" class="seen-pill primary" data-d="play">${ICON.play}Trailer</button>` : ""}
+      <button type="button" class="seen-pill${liked ? " on" : ""}" data-d="like">${liked ? ICON.heart : ICON.heartLine}${liked ? "Bewaard" : "Bewaar"}</button>
+      <button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-d="seen">${isWatched(f) ? ICON.check + "Gezien" : "Al gezien?"}</button></div>`;
   }
   function openDetail(item, ctx) {
     let f = item;

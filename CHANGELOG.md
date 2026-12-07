@@ -4,6 +4,7 @@ Wat er per versie veranderd is, nieuwste bovenaan. Het versienummer staat ook in
 Bij elke nieuwe versie komt hier een regel bij, in dezelfde commit.
 
 ## 7 december 2026
+- **v65** Rustiger en consistenter ontwerp: één set hoeken, één soort knopje (Trailer, Info, Al gezien), vlakke pass- en like-knoppen zonder gloed, kleurloze labels (SAGA, FILM), pictogrammen in plaats van tekens (ⓘ ✓ ♥ 🎬), kalmere match-animatie, sterkere schaduw onder de tekst zodat de logo's leesbaar blijven.
 - **v64** De knop "Trailer" op de kaart verdwijnt mee met de titel terwijl de trailer speelt (ook in het 16:9-venster). Een tik brengt hem terug.
 - **v63** Privacybeleid (privacy.html, link onderaan Instellingen). Het oude scherm om een eigen TMDB-sleutel in te geven is weg: bij geen verbinding blijft enkel "Opnieuw proberen" over.
 - **v62** Onderaan Instellingen staat nu het officiële TMDB-logo met een duidelijke melding, zoals TMDB vraagt.
