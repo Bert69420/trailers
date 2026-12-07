@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "craft-anything": {
+      "command": "./vendor/craft-anything/target/release/craft-anything-cli",
+      "args": ["mcp"]
+    }
+  }
+}
