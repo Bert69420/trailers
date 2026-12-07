@@ -230,10 +230,12 @@
   .logo-more { width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: var(--muted); }
   a.logo-tile { text-decoration: none; -webkit-tap-highlight-color: transparent; }
   .match .logos { justify-content: center; margin-top: 0; }
-  .match-item.watched > img { opacity: 0.5; }
-  .match-item .icon-btn.on { color: var(--free); }
+  .match-item.watched > img, .match-item.watched h4 { opacity: 0.5; }
+  .seen-pill { border: 1.5px solid rgba(255,255,255,0.28); background: none; color: #fff; padding: 5px 12px; border-radius: 999px; font: 600 12px var(--font); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .seen-pill.on { background: var(--free); border-color: var(--free); color: #04210e; }
   .match-item .icon-btn.liked { color: var(--accent); }
   #searchInput { margin-bottom: 14px; }
+  .match-item .seen-pill { margin-top: 2px; }
   .chip.free { background: rgba(48, 209, 88, 0.28); color: #8cf0a8; }
   .chip.has { background: var(--accent); color: #fff; }
 
@@ -988,7 +990,6 @@
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     heart: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9-9.3A4.9 4.9 0 0 1 12 7a4.9 4.9 0 0 1 9 4.2c-1.5 4.7-9 9.3-9 9.3z"/></svg>',
     undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
-    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="fill" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
     volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></svg>',
     mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>'
@@ -2038,6 +2039,7 @@
   function addMatch(f) { saveMatch(f); showMatch(f); }
   // "Al gezien" on a match or a search result: the title is hidden from the deck from now on.
   const isWatched = f => state.watched.includes(filmKey(f));
+  const seenPill = f => `<button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-act="seen" aria-pressed="${isWatched(f)}">${isWatched(f) ? "✓ Gezien" : "Al gezien?"}</button>`;
   function toggleWatched(f) {
     const k = filmKey(f);
     if (isWatched(f)) { state.watched = state.watched.filter(x => x !== k); if (!state.matches.some(m => filmKey(m) === k)) seen.delete(k); }
@@ -2086,18 +2088,23 @@
       $("matchList").innerHTML = '<div class="empty-note"><b>Nog geen matches</b>Swipe naar rechts op een film of serie en hij komt hier terecht.</div>';
       return;
     }
-    $("matchList").innerHTML = state.matches.map(m => `
+    const row = m => `
       <div class="match-item${isWatched(m) ? " watched" : ""}" data-key="${esc(filmKey(m))}">
         <img src="${esc(m.poster)}" alt="" loading="lazy">
         <div class="body">
           <h4>${esc(m.title)}</h4>
           <div class="sub">${m.saga ? `Saga · ${esc(m.saga)} films` : `${m.type === "tv" ? "Serie" : "Film"} · ${esc(m.year)}`}</div>
           ${logosHtml({ type: m.type, id: m.id, title: m.title, services: m.services || [], free: m.free || [] }, 4, true)}
+          ${seenPill(m)}
         </div>
-        <button class="icon-btn${isWatched(m) ? " on" : ""}" data-act="seen" aria-label="Al gezien" aria-pressed="${isWatched(m)}">${ICON.eye}</button>
         ${(m.trailerKeys || []).length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
         <button class="icon-btn" data-act="remove" aria-label="Verwijder">${ICON.x}</button>
-      </div>`).join("");
+      </div>`;
+    // Titles you have already seen go to their own list at the bottom.
+    const todo = state.matches.filter(m => !isWatched(m)), done = state.matches.filter(isWatched);
+    $("matchList").innerHTML =
+      (todo.length ? `<div class="group-title">Nog te kijken · ${todo.length}</div>${todo.map(row).join("")}` : '<div class="empty-note"><b>Alles gezien</b>Swipe verder voor nieuwe matches.</div>') +
+      (done.length ? `<div class="group-title" style="margin-top:18px">Al gezien · ${done.length}</div>${done.map(row).join("")}` : "");
   }
   $("matchList").addEventListener("click", e => {
     const btn = e.target.closest("button[data-act]");
@@ -2130,10 +2137,10 @@
           <h4>${esc(f.title)}</h4>
           <div class="sub">${f.type === "tv" ? "Serie" : "Film"} · ${esc(metaLine(f))}</div>
           ${logosHtml(f, 4, true)}
+          ${seenPill(f)}
         </div>
         ${f.trailerKeys.length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
         <button class="icon-btn${state.matches.some(m => filmKey(m) === filmKey(f)) ? " liked" : ""}" data-act="like" aria-label="Bewaar bij matches">${ICON.heart}</button>
-        <button class="icon-btn${isWatched(f) ? " on" : ""}" data-act="seen" aria-label="Al gezien" aria-pressed="${isWatched(f)}">${ICON.eye}</button>
       </div>`).join("");
   }
   $("searchInput").addEventListener("input", renderSearch);
