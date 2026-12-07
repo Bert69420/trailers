@@ -35,7 +35,7 @@ andere landen. Gratis, zonder account, zonder advertenties. Tot dan blijven de t
 | 1 | Fundament stevig en veilig | nu tot week 1 | niets |
 | 2 | Link en code afschermen | week 1 tot 2 | Bjarni: host, secrets, e-mailadres |
 | 3 | Besluiten die alles bepalen | week 1 tot 2 (tegelijk) | Bjarni |
-| 4 | Apple-account en eerste test in de app | week 2 tot 4 | fase 3, betaling €99, Apple-controle |
+| 4 | Gratis controles, dan Apple-account en eerste test in de app | week 2 tot 4 | fase 3; betaling €99 pas na de poort |
 | 5 | Server voor de gegevens | week 3 tot 6 | fase 3 |
 | 6 | App-functies voor de Store | week 4 tot 8 | fase 4 |
 | 7 | Store voorbereiden en TestFlight | week 7 tot 10 | fase 5 en 6 |
@@ -106,15 +106,34 @@ Deze beslissingen bepalen de rest. Voor elk geef ik een advies; Bjarni kiest.
 
 ## Fase 4 – Apple-account en de eerste test in de app (week 2 tot 4)
 
-Doel: weten of de app echt werkt als iPhone-app, vóór we er veel in steken. Het grootste technische risico is YouTube in de app.
+Doel: weten of de app echt werkt als iPhone-app, **zonder €99 te betalen vóór de grootste onzekerheid weggenomen is**.
+Het grootste technische risico is YouTube in de app (mogelijk fout 153: YouTube weigert dan te spelen omdat de app geen echte webadres-oorsprong heeft).
+Daarom gaat het werk in twee stappen: eerst gratis controles, daarna pas betalen.
 
-1. Bjarni schrijft zich in als Apple Developer (€99 per jaar, via de Apple Developer-app op de iPhone: Face ID of toegangscode, identiteitskaart, twee-stapsverificatie). Controle of dit in België in de app kan. Goedkeuring kan dagen duren.
-2. Claude zet een Capacitor-project op (geen Mac nodig) en verbindt het met Codemagic.
-3. Eerste build naar **TestFlight**. Bjarni installeert de TestFlight-app en test.
-4. **Proef (spike): YouTube in de app.** Speelt de trailer? Werkt geluid? (Mogelijk fout 153; de oplossing is nog niet bevestigd.) Dit moet slagen. Faalt het, dan kijken we naar een andere afspeler of een omweg, of we stoppen bij de PWA.
-5. Controleren: opslag blijft behouden (iOS kan webopslag wissen), swipen, terugknop, veilige zones, toetsenbord.
+**Stap 4a – Gratis controles (week 2 tot 3), niets betalen**
+
+| # | Controle | Wie | Resultaat |
+|---|---|---|---|
+| 1 | Uitzoeken wat fout 153 veroorzaakt en welke oplossingen bestaan (YouTube-documentatie, Capacitor-instellingen voor de oorsprong van de app, bv. een eigen `https`-schema). Ook alternatieven: de app laat de bestanden van de site laden, of een andere afspeler | Claude | geschreven advies met een plan A en B |
+| 2 | **Proef op de echte iPhone met de PWA** (website op het beginscherm): spelen de trailers, werkt geluid na een tik, hervat de speler na het scherm sluiten? Dit is niet hetzelfde als de app, maar een goede aanwijzing voor gedrag van YouTube en autoplay op iOS. Geen account nodig | Bjarni (of een tester met een iPhone) | lijst met wat werkt en wat niet |
+| 3 | Eventueel een echte iPhone huren voor een uur: BrowserStack of LambdaTest hebben een proefperiode (opgeven kan zonder kaart, nakijken per dienst) | Bjarni | alternatief als er geen iPhone is |
+| 4 | De vaste proefversie van de app voorbereiden: Capacitor-project met enkel een scherm dat één YouTube-trailer toont (met dezelfde instellingen als de echte app). Zo is de eerste build klein en snel (weinig build-minuten) | Claude | project klaar, nog niet gebouwd |
+| 5 | Besluiten uit fase 3 genomen: privé of bedrijf, gratis zonder reclame, naam-shortlist met merkcontrole gedaan | Bjarni | beslissingen genoteerd |
+| 6 | Codemagic-account aangemaakt (gratis laag) en gekoppeld aan de privé-repo | Bjarni + Claude | build-dienst klaar |
+
+**Poort (beslispunt vóór betalen):** pas als controle 1, 2, 4, 5 en 6 klaar zijn en controle 2 geen blokkade toont, vraagt Bjarni het Apple Developer-account aan. Staat er toch een blokkade (trailers spelen niet op iOS), dan beslissen we eerst: oplossen, PWA houden of stoppen. Er is dan nog niets betaald.
+
+**Stap 4b – Account en eerste build (week 3 tot 4), hier komt de €99**
+
+1. Bjarni schrijft zich in als Apple Developer (privé: via de Apple Developer-app op de iPhone met Face ID of toegangscode, identiteitskaart, tweestapsverificatie; controle of dit in België in de app kan, anders via de website). Goedkeuring kan dagen duren, bij een bedrijf weken.
+2. Bjarni maakt een App Store Connect-API-sleutel en geeft die aan Codemagic (zodat het automatisch ondertekent en naar TestFlight stuurt). Claude begeleidt de stappen.
+3. Claude bouwt de **proefversie** (één YouTube-scherm) en stuurt die naar **TestFlight**. Bjarni installeert de TestFlight-app en test: speelt de trailer, komt er geluid, hoe gedraagt het scherm zich.
+4. Slaagt dat: Claude bouwt de echte app in Capacitor en stuurt ze naar TestFlight. Bjarni test swipen, opslag (blijft het bewaard?), terugknop, veilige zones, toetsenbord.
+
+**Per cloud-build rekenen we 10 tot 20 minuten** van de 500 gratis per maand. We testen dus eerst in de Safari-motor in de cloud (WebKit) voor we een build starten.
 
 **Beslispunt (einde fase 4):** werkt de app in TestFlight goed genoeg om door te gaan? Zo niet: plan B (alleen PWA op het beginscherm, of eerst Android).
+Daarmee is het geld pas bij een goed teken uitgegeven: de kosten (€99) komen na de controles, niet ervoor.
 
 ---
 
@@ -210,7 +229,7 @@ Later (niet voor de lancering): meldingen als een match bij jouw dienst komt (vr
 
 | Risico | Kans | Gevolg | Wat we doen |
 |---|---|---|---|
-| YouTube-trailers werken niet in de app | middel | grootste technische blokkade | proef in fase 4, vóór grote investeringen |
+| YouTube-trailers werken niet in de app | middel | grootste technische blokkade | gratis controles in fase 4a vóór de €99, proefversie in 4b |
 | Afwijzing op Apple-richtlijn 4.2 (te weinig native) | middel | week vertraging | native deelknop, trilling, opslag en offline in fase 6 |
 | Naam is bezet of botst met een merk | laag-middel | herdoen van assets | merkcontrole vóór de naam in de Store staat |
 | TMDB verandert voorwaarden of beperkt het gebruik | laag | gegevens kwijt | server met 6 maanden bewaren, vermelding, contact met TMDB bij betaalde plannen |
@@ -227,7 +246,7 @@ Later (niet voor de lancering): meldingen als een match bij jouw dienst komt (vr
 1. Host kiezen en e-mailadres geven (fase 2).
 2. Cloudflare-secrets in GitHub zetten (fase 2).
 3. Besluiten uit fase 3 nemen (gratis, verkoper, naam, landen).
-4. Apple Developer-account aanvragen (fase 4).
+4. Apple Developer-account pas aanvragen na de gratis controles van fase 4a (fase 4b).
 5. TMDB-sleutel later vervangen, `YOUTUBE_API_KEY` toevoegen (fase 1).
 
 Alles anders kan Claude doen en melden.
