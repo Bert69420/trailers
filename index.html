@@ -519,6 +519,30 @@
   }
 
   /* ---------- Trailer sheet ---------- */
+  /* Info sheet */
+  .sheet-backdrop.dsheet-backdrop { z-index: 33; }
+  .sheet.dsheet { z-index: 34; max-height: 88%; overflow-y: auto; scrollbar-width: none; padding-bottom: 0; }
+  .dsheet::-webkit-scrollbar { display: none; }
+  .d-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
+  .d-head img { width: 92px; height: 138px; object-fit: cover; border-radius: 12px; background: #222; flex: none; }
+  .d-head h3 { font-size: 22px; line-height: 1.15; margin-bottom: 4px; }
+  .d-head .sub { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  .d-tag { font-style: italic; color: var(--muted); font-size: 14px; margin: 4px 2px 8px; }
+  .d-plot { font-size: 15px; line-height: 1.45; margin: 2px 2px 10px; }
+  .d-line { font-size: 14px; line-height: 1.4; margin: 0 2px 6px; color: #d1d1d6; }
+  .d-line b { color: var(--muted); font-weight: 700; margin-right: 6px; }
+  .d-list { list-style: none; margin: 0 2px 10px; padding: 0; font-size: 15px; line-height: 1.7; }
+  .d-list small { color: var(--muted); }
+  .dsheet h4 { font-size: 13px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; margin: 14px 4px 8px; }
+  .dsheet .logos { margin-top: 0; }
+  .d-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+  .d-link { display: inline-block; margin: 10px 2px 0; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+  .dsheet-foot { position: sticky; bottom: 0; margin: 14px -16px 0; padding: 14px 16px 40px; background: linear-gradient(to bottom, rgba(28, 28, 30, 0), #1c1c1e 28%); }
+  .dsheet-foot .btn { margin-top: 0; }
+  .pill-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .match-item img, .match-item h4 { cursor: pointer; }
+  .kind-actions { margin-left: auto; display: flex; gap: 6px; pointer-events: auto; }
+  .kind-actions .seen-btn { margin-left: 0; }
   /* Phone held sideways: the app is made for upright use */
   .rotate-note { display: none; }
   @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
@@ -699,6 +723,14 @@
       <button class="btn" id="trailerClose" type="button">Sluiten</button>
     </div>
 
+    <!-- Info sheet: plot, cast, where to watch -->
+    <div class="sheet-backdrop dsheet-backdrop" id="dBackdrop"></div>
+    <div class="sheet dsheet" id="dSheet" role="dialog" aria-label="Info">
+      <div class="grabber"></div>
+      <div id="dBody"></div>
+      <div class="dsheet-foot"><button class="btn" id="dClose" type="button">Sluiten</button></div>
+    </div>
+
     <!-- Filter sheet: mood and "Mijn diensten" -->
     <div class="sheet-backdrop fsheet-backdrop" id="fBackdrop"></div>
     <div class="sheet fsheet" id="fSheet" role="dialog" aria-label="Filters">
@@ -775,7 +807,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "53 (2026-12-07)";
+  const APP_VERSION = "54 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1684,7 +1716,7 @@
   $("fClose").addEventListener("click", closeFilter);
 
   // ---------- Cards ----------
-  const SEEN_BTN = '<button class="seen-btn" type="button">✓ Al gezien</button>';
+  const SEEN_BTN = '<span class="kind-actions"><button class="seen-btn info-btn" type="button">ⓘ Info</button><button class="seen-btn" type="button" data-seen="1">✓ Al gezien</button></span>';
   const newPill = f => (isNew(f) ? `<span class="new-pill">${f.newSeason ? "NIEUW SEIZOEN" : "NIEUW"}</span>` : "");
   function cinemaCardHtml(f) {
     return `
@@ -1750,10 +1782,14 @@
       trailerBtn.addEventListener("pointerdown", e => e.stopPropagation());
       trailerBtn.addEventListener("click", e => { e.stopPropagation(); openTrailer(f.trailerKeys); });
     }
-    const seenBtn = card.querySelector(".seen-btn");
+    const seenBtn = card.querySelector(".seen-btn[data-seen]"), infoBtn = card.querySelector(".info-btn");
     if (seenBtn) {
       seenBtn.addEventListener("pointerdown", e => e.stopPropagation());
       seenBtn.addEventListener("click", e => { e.stopPropagation(); swipe(0, true); });
+    }
+    if (infoBtn) {
+      infoBtn.addEventListener("pointerdown", e => e.stopPropagation());
+      infoBtn.addEventListener("click", e => { e.stopPropagation(); openDetail(f, "deck"); });
     }
     attachDrag(card);
     return card;
@@ -2094,6 +2130,7 @@
   function addMatch(f) { saveMatch(f); showMatch(f); }
   // "Al gezien" on a match or a search result: the title is hidden from the deck from now on.
   const isWatched = f => state.watched.includes(filmKey(f));
+  const infoPill = '<button type="button" class="seen-pill" data-act="info">Info</button>';
   const seenPill = f => `<button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-act="seen" aria-pressed="${isWatched(f)}">${isWatched(f) ? "✓ Gezien" : "Al gezien?"}</button>`;
   function toggleWatched(f) {
     const k = filmKey(f);
@@ -2152,7 +2189,7 @@
           <h4>${esc(m.title)}</h4>
           <div class="sub">${m.saga ? `Saga · ${esc(m.saga)} films` : `${m.type === "tv" ? "Serie" : "Film"} · ${esc(m.year)}`}</div>
           ${logosHtml({ type: m.type, id: m.id, title: m.title, services: m.services || [], free: m.free || [] }, 4, true)}
-          ${seenPill(m)}
+          <div class="pill-row">${seenPill(m)}${infoPill}</div>
         </div>
         ${(m.trailerKeys || []).length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
         <button class="icon-btn" data-act="remove" aria-label="Verwijder">${ICON.x}</button>
@@ -2164,11 +2201,12 @@
       (done.length ? `<div class="group-title" style="margin-top:18px">Al gezien · ${done.length}</div>${done.map(row).join("")}` : "");
   }
   $("matchList").addEventListener("click", e => {
-    const btn = e.target.closest("button[data-act]");
+    const btn = e.target.closest("button[data-act]") || e.target.closest(".match-item > img, .match-item h4");
     if (!btn) return;
     const key = btn.closest(".match-item").dataset.key;
     const m = state.matches.find(x => filmKey(x) === key);
     if (!m) return;
+    if (!btn.dataset.act || btn.dataset.act === "info") { openDetail(m, "list"); return; }
     if (btn.dataset.act === "play") openTrailer(m.trailerKeys);
     else if (btn.dataset.act === "seen") { toggleWatched(m); renderMatches(); }
     else { state.matches = state.matches.filter(x => x !== m); saveState(); updateBadge(); renderMatches(); }
@@ -2232,7 +2270,7 @@
           <h4>${esc(f.title)}</h4>
           <div class="sub">${f.type === "tv" ? "Serie" : "Film"} · ${esc(metaLine(f))}</div>
           ${logosHtml(f, 4, true)}
-          ${seenPill(f)}
+          <div class="pill-row">${seenPill(f)}${infoPill}</div>
         </div>
         ${f.trailerKeys.length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
         <button class="icon-btn${state.matches.some(m => filmKey(m) === filmKey(f)) ? " liked" : ""}" data-act="like" aria-label="Bewaar bij matches">${ICON.heart}</button>
@@ -2240,16 +2278,92 @@
   }
   $("searchInput").addEventListener("input", renderSearch);
   $("searchList").addEventListener("click", e => {
-    const btn = e.target.closest("button[data-act]");
+    const btn = e.target.closest("button[data-act]") || e.target.closest(".match-item > img, .match-item h4");
     if (!btn) return;
     const key = btn.closest(".match-item").dataset.key;
     const f = lastHits.find(x => filmKey(x) === key);
     if (!f) return;
+    if (!btn.dataset.act || btn.dataset.act === "info") { openDetail(f, "list"); return; }
     if (btn.dataset.act === "play") { openTrailer(f.trailerKeys); return; }
     if (btn.dataset.act === "seen") toggleWatched(f);
     else if (state.matches.some(m => filmKey(m) === key)) { state.matches = state.matches.filter(m => filmKey(m) !== key); saveState(); updateBadge(); filterDirty = true; }
     else { saveMatch(f); seen.add(key); saveState(); filterDirty = true; }
     renderSearch();
+  });
+
+  // ---------- Info sheet ----------
+  // Plot and cast sit in details/NN.json (NN = id % 40): small files, loaded when someone taps "Info".
+  const detailChunks = new Map();
+  let detailToken = 0, detailCtx = null;
+  function detailKey(f) { return `${f.type === "tv" ? "t" : "m"}${f.id}`; }
+  function loadDetails(f) {
+    if (!(f.id > 0)) return Promise.resolve(null);
+    const n = f.id % 40;
+    if (!detailChunks.has(n)) {
+      detailChunks.set(n, fetch(`details/${String(n).padStart(2, "0")}.json`).then(r => (r.ok ? r.json() : {})).catch(() => { detailChunks.delete(n); return {}; }));
+    }
+    return detailChunks.get(n).then(c => (c && c[detailKey(f)]) || null);
+  }
+  function detailActions() {
+    if (!detailCtx || detailCtx.ctx === "deck") return "";
+    const f = detailCtx.f, liked = state.matches.some(m => filmKey(m) === filmKey(f));
+    return `<div class="d-actions">${f.trailerKeys && f.trailerKeys.length ? `<button type="button" class="seen-pill on" style="background:var(--accent);border-color:var(--accent);color:#fff" data-d="play">▶ Trailer</button>` : ""}
+      <button type="button" class="seen-pill${liked ? " on" : ""}" data-d="like">${liked ? "♥ Bewaard" : "♡ Bewaar"}</button>
+      <button type="button" class="seen-pill${isWatched(f) ? " on" : ""}" data-d="seen">${isWatched(f) ? "✓ Gezien" : "Al gezien?"}</button></div>`;
+  }
+  function openDetail(item, ctx) {
+    let f = item;
+    if (!item.isSaga) { const full = allFilms.find(x => filmKey(x) === filmKey(item)); if (full) f = { ...full }; }
+    f.trailerKeys = f.trailerKeys || []; f.services = f.services || []; f.free = f.free || [];
+    const sagaId = f.isSaga ? f.sagaId : (item.saga ? -item.id : null);
+    const parts = sagaId ? allFilms.filter(x => x.collection && x.collection.id === sagaId).sort(byYear) : [];
+    detailCtx = { f, ctx };
+    const token = ++detailToken;
+    const meta = sagaId ? [`Saga`, `${parts.length || item.saga || f.n} films`] : [f.type === "tv" ? "Serie" : "Film", f.year, f.type === "tv" ? (f.seasons ? (f.seasons === 1 ? "1 seizoen" : `${f.seasons} seizoenen`) : "") : formatRuntime(f.runtime), f.rating ? `★ ${Number(f.rating).toFixed(1)}` : ""];
+    $("dBody").innerHTML = `
+      <div class="d-head">
+        <img src="${esc(f.poster || "")}" alt="">
+        <div><h3>${esc(f.title)}</h3><div class="sub">${esc(meta.filter(Boolean).join(" · "))}</div>
+          ${(f.genres || []).length ? `<div class="gchips">${f.genres.slice(0, 3).map(g => `<span class="gchip">${esc(genreLabel(g))}</span>`).join("")}</div>` : ""}</div>
+      </div>
+      ${sagaId ? `<ul class="d-list">${parts.map(x => `<li>${esc(x.title)} <small>${esc(x.year)}</small></li>`).join("")}</ul>` : `<div id="dText"><p class="d-plot" style="opacity:.5">Info laden…</p></div>`}
+      ${(f.dir || []).length ? `<div class="d-line"><b>${f.type === "tv" ? "Makers" : "Regie"}</b>${esc(f.dir.join(", "))}</div>` : ""}
+      <div id="dCast"></div>
+      <h4>Waar kijken</h4>
+      ${logosHtml(f, 8, true)}
+      <div id="dActions">${detailActions()}</div>
+      ${f.id > 0 ? `<a class="d-link" href="https://www.themoviedb.org/${f.type}/${f.id}?language=nl-BE" target="_blank" rel="noopener noreferrer">Meer info op TMDB ↗</a>` : ""}`;
+    $("dSheet").scrollTop = 0;
+    openLayer(hideDetail);
+    pauseTrailer(); // the card's trailer stops while you read
+    $("dBackdrop").classList.add("show"); $("dSheet").classList.add("show");
+    track("info-open");
+    if (!sagaId) loadDetails(f).then(d => {
+      if (token !== detailToken || !$("dText")) return;
+      $("dText").innerHTML = (d && d.t ? `<p class="d-tag">${esc(d.t)}</p>` : "") + (d && d.o ? `<p class="d-plot">${esc(d.o)}</p>` : '<p class="d-plot" style="opacity:.6">Geen samenvatting beschikbaar.</p>');
+      if (d && d.c && d.c.length) $("dCast").innerHTML = `<div class="d-line"><b>Met</b>${esc(d.c.join(", "))}</div>`;
+    });
+  }
+  function hideDetail() {
+    $("dSheet").classList.remove("show"); $("dBackdrop").classList.remove("show");
+    detailToken++;
+    if (filterDirty && tab === "discover") { filterDirty = false; applyFilter(); return; }
+    applySound();
+    if (tab === "discover" && !matchOpen() && state.preview && ytReady) { try { yt.playVideo(); } catch (e) { /* ignore */ } }
+  }
+  const closeDetail = () => closeLayer(hideDetail);
+  $("dClose").addEventListener("click", closeDetail);
+  $("dBackdrop").addEventListener("click", closeDetail);
+  $("dBody").addEventListener("click", e => {
+    const b = e.target.closest("button[data-d]");
+    if (!b || !detailCtx) return;
+    const f = detailCtx.f, key = filmKey(f);
+    if (b.dataset.d === "play") { openTrailer(f.trailerKeys); return; }
+    if (b.dataset.d === "seen") toggleWatched(f);
+    else if (state.matches.some(m => filmKey(m) === key)) { state.matches = state.matches.filter(m => filmKey(m) !== key); saveState(); updateBadge(); filterDirty = true; }
+    else { saveMatch(f); seen.add(key); saveState(); filterDirty = true; }
+    $("dActions").innerHTML = detailActions();
+    if (tab === "matches") renderMatches(); else if (tab === "search") renderSearch();
   });
 
   // ---------- Settings ----------

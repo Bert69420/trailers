@@ -7,6 +7,7 @@ Live: https://bert69420.github.io/trailers/
 - `index.html`: de hele app (opmaak, logica). Wat de gebruiker kiest (diensten, smaak, matches) blijft in de browser (`localStorage`).
 - `films-be.json` en `films-nl.json`: de lijsten met titels, trailers en streamingdiensten per land (België, Nederland). Gemaakt door `update-films.mjs` uit TMDB (`REGION=NL node update-films.mjs` voor Nederland).
 - `search-be.json` en `search-nl.json`: de volledige zoeklijst (alles op streaming in dat land, ± 57.000 titels, zonder trailer of limiet), gemaakt door `update-search.mjs`. De app laadt ze pas als je de tab Zoeken opent.
+- `details/00.json` … `39.json`: plot (Nederlands), tagline en cast per titel, gemaakt door `update-details.mjs` (enkel nieuwe titels worden opgehaald). De app laadt één klein bestand als iemand op "Info" tikt.
 - `trailer-cache.json`: onthoudt gevonden vervangtrailers (YouTube-zoekopdrachten kosten quota). `logos/`: eigen streaminglogo's (GoPlay).
 - `.github/workflows/update-films.yml`: bouwt beide lijsten elke maandag opnieuw en pusht het (verlengt ook de vervaldatum met 14 dagen).
 - Statistieken: GoatCounter (`trailers.goatcounter.com`), anoniem, zonder cookies. Alleen aantallen: `like`, `nope`, `match`, `trailer-open`.

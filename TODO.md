@@ -31,7 +31,6 @@ Bugs en zwakke plekken, op volgorde van belang:
 - [ ] **Lijst verloopt op 18 dec.** Zonder GitHub-secret `TMDB_TOKEN` krijgt dan iedereen het scherm "Plak je eigen TMDB-sleutel".
 
 Voorstellen voor features (waarde / werk):
-- [ ] Detailvenster per titel: korte plot, cast, duur, waar te kijken (hoog / klein; TMDB heeft dit).
 - [ ] Installeerbaar met offline cache (service worker): sneller starten, werkt zonder internet (hoog / klein).
 - [ ] Samen kiezen met je partner via een link, zonder account: jullie gedeelde matches (hoog / middel; past bij "partner").
 - [ ] Matches delen als link of afbeelding (middel / klein).
@@ -62,6 +61,7 @@ Voorstellen voor features (waarde / werk):
 - "Nieuw" bij films werkt pas na de eerste wekelijkse update (nulpunt is 3 december 2026).
 
 ## Gedaan
+- [x] v54: infovenster per titel (plot, cast, regie, waar kijken, trailer) via knop "Info" op de kaart en bij matches en zoeken; saga toont de lijst met films.
 - [x] v53: terugknop sluit eerst het bovenste venster (trailer, filters, match) of gaat terug naar Ontdek; toetsenbord (pijlen, Z, Escape); melding "draai je toestel" op een liggende telefoon.
 - [x] v52: gewone melding "Geen verbinding" met opnieuw proberen i.p.v. het TMDB-sleutelscherm; verlopen lijst blijft bruikbaar (tot 60 dagen); land wisselen controleert eerst de verbinding; opgeslagen gegevens worden bij het laden gecontroleerd.
 - [x] v50: zoeken in alle ± 57.000 titels op streaming (search-be/nl.json, ook Nederlandse titels), niet enkel de swipelijst.
