@@ -3,6 +3,8 @@
 Swipe door trailers van films en series die in België te streamen zijn. Eén pagina (`index.html`), geen server, geen account.
 Live: https://bert69420.github.io/trailers/
 
+Wat er per versie veranderde: zie `CHANGELOG.md`. Bij elke nieuwe versie komt daar een regel bij.
+
 ## Hoe het werkt
 - `index.html`: de hele app (opmaak, logica). Wat de gebruiker kiest (diensten, smaak, matches) blijft in de browser (`localStorage`).
 - `films-be.json` en `films-nl.json`: de lijsten met titels, trailers en streamingdiensten per land (België, Nederland). Gemaakt door `update-films.mjs` uit TMDB (`REGION=NL node update-films.mjs` voor Nederland).
