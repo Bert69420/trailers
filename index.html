@@ -519,6 +519,12 @@
   }
 
   /* ---------- Trailer sheet ---------- */
+  /* Phone held sideways: the app is made for upright use */
+  .rotate-note { display: none; }
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    .rotate-note { display: flex; position: fixed; inset: 0; z-index: 200; background: #000; color: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; font-weight: 700; font-size: 20px; }
+    .rotate-note small { font-size: 15px; font-weight: 500; color: var(--muted); }
+  }
   .sheet-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.6); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; z-index: 35; }
   .sheet-backdrop.show { opacity: 1; pointer-events: auto; }
   .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 36; background: #1c1c1e; border-radius: 30px 30px 0 0; padding: 14px 16px 60px; transform: translateY(100%); transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -554,7 +560,8 @@
 <body>
 
 <div class="device">
-  <div class="screen" id="screen" data-type="movie">
+  <div class="rotate-note" role="alert"><span>Draai je toestel rechtop</span><small>Trailers werkt alleen staand.</small></div>
+<div class="screen" id="screen" data-type="movie">
     <!-- ===== Tab 1: Ontdek ===== -->
     <section class="view show" id="viewDiscover">
       <div class="topbar">
@@ -768,7 +775,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "52 (2026-12-07)";
+  const APP_VERSION = "53 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1329,7 +1336,7 @@
     $("tour").classList.remove("show");
     state.tourDone = true;
     saveState();
-    if (openSettings) showTab("settings");
+    if (openSettings) goTab("settings");
   }
   function startTour() {
     if (tourStep >= 0 || tab !== "discover") return;
@@ -1635,12 +1642,42 @@
     filterDirty = true;
   });
 
+  // ---------- Layers and the back button ----------
+  // Sheets, the match screen and every tab except "Ontdek" are layers: opening one adds a history entry, so the back
+  // button (or the swipe-back gesture of a phone) closes the top layer instead of leaving the app.
+  // closeLayer(fn) is what buttons call; the popstate handler runs the same close function for the back button.
+  const layerStack = [];
+  let ignorePops = 0;
+  function openLayer(fn) { if (layerStack.includes(fn)) return; layerStack.push(fn); try { history.pushState({ layer: true }, ""); } catch (e) { /* ignore */ } }
+  function closeLayer(fn) {
+    const i = layerStack.lastIndexOf(fn);
+    if (i < 0) { fn(); return; }
+    layerStack.splice(i, 1);
+    ignorePops++;
+    try { history.back(); } catch (e) { ignorePops--; }
+    fn();
+  }
+  function swapLayer(oldFn, newFn) { const i = layerStack.lastIndexOf(oldFn); if (i >= 0) layerStack[i] = newFn; else openLayer(newFn); }
+  window.addEventListener("popstate", () => {
+    if (ignorePops) { ignorePops--; return; }
+    const fn = layerStack.pop();
+    if (fn) fn();
+  });
+  const backToDiscover = () => { if (tab !== "discover") showTab("discover"); };
+  function goTab(name) {
+    if (name === tab) return;
+    if (name === "discover") { closeLayer(backToDiscover); return; }
+    if (tab === "discover") openLayer(backToDiscover);
+    showTab(name);
+  }
+
   // Filter sheet
-  function openFilter() { renderDirector(); $("fSheet").classList.add("show"); $("fBackdrop").classList.add("show"); }
-  function closeFilter() {
+  function openFilter() { renderDirector(); openLayer(hideFilter); $("fSheet").classList.add("show"); $("fBackdrop").classList.add("show"); }
+  function hideFilter() {
     $("fSheet").classList.remove("show"); $("fBackdrop").classList.remove("show");
     if (filterDirty) { filterDirty = false; applyFilter(); }
   }
+  const closeFilter = () => closeLayer(hideFilter);
   $("filterBtn").addEventListener("click", openFilter);
   $("moodLabel").addEventListener("click", openFilter);
   $("fBackdrop").addEventListener("click", closeFilter);
@@ -2094,12 +2131,14 @@
     $("matchChips").innerHTML = logosHtml(f, 6, true);
     burstConfetti();
     try { navigator.vibrate && navigator.vibrate(25); } catch (e) { /* not supported */ }
+    openLayer(hideMatch);
     $("match").classList.add("show");
   }
-  function closeMatch() { $("match").classList.remove("show"); render(); } // render() starts the next trailer
+  function hideMatch() { $("match").classList.remove("show"); render(); } // render() starts the next trailer
+  const closeMatch = () => closeLayer(hideMatch);
   $("matchClose").addEventListener("click", closeMatch);
   $("matchTrailer").addEventListener("click", () => { if (matchFilm) openTrailer(matchFilm.trailerKeys); });
-  $("matchToList").addEventListener("click", () => { $("match").classList.remove("show"); showTab("matches"); });
+  $("matchToList").addEventListener("click", () => { swapLayer(hideMatch, backToDiscover); $("match").classList.remove("show"); showTab("matches"); });
 
   function renderMatches() {
     if (!state.matches.length) {
@@ -2399,7 +2438,7 @@
   }
   $("tabbar").addEventListener("click", e => {
     const b = e.target.closest("button[data-tab]");
-    if (b && b.dataset.tab !== tab) showTab(b.dataset.tab);
+    if (b) goTab(b.dataset.tab);
   });
 
   // ---------- Trailer sheet ----------
@@ -2436,10 +2475,11 @@
     clearTimeout(sheetTimer);
     pauseTrailer(); // the sheet has its own sound
     playSheetKey();
+    openLayer(hideTrailer);
     $("backdrop").classList.add("show");
     $("sheet").classList.add("show");
   }
-  function closeTrailer() {
+  function hideTrailer() {
     $("sheet").classList.remove("show");
     $("backdrop").classList.remove("show");
     applySound();
@@ -2447,8 +2487,24 @@
     // Remove the iframe after the slide-out animation so the video stops.
     sheetTimer = setTimeout(() => { $("frameWrap").innerHTML = ""; }, 450);
   }
+  const closeTrailer = () => closeLayer(hideTrailer);
   $("trailerClose").addEventListener("click", closeTrailer);
   $("backdrop").addEventListener("click", closeTrailer);
+
+  // ---------- Keyboard (desktop) ----------
+  // Right = like, left = pass, up = already seen, backspace or Z = undo, escape = close the top layer.
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { if (e.key === "Escape") t.blur(); return; }
+    if (e.key === "Escape") { const fn = layerStack[layerStack.length - 1]; if (fn) { e.preventDefault(); closeLayer(fn); } return; }
+    if (layerStack.length || tab !== "discover" || matchOpen()) return;
+    if (document.querySelector(".setup.show, .tour.show")) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); swipe(1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); swipe(-1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); swipe(0, true); }
+    else if (e.key === "Backspace" || e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+  });
 </script>
 </body>
 </html>
