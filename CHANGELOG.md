@@ -4,6 +4,7 @@ Wat er per versie veranderd is, nieuwste bovenaan. Het versienummer staat ook in
 Bij elke nieuwe versie komt hier een regel bij, in dezelfde commit.
 
 ## 7 december 2026
+- **v58** Zoeken op regisseur: bovenaan het tabblad Zoeken staat een schakelaar Titel | Regisseur. Typ je bij titels een naam van een regisseur, dan verschijnt die als knopje.
 - **v57** Bij een trailer in een 16:9-venster vult de poster nu de ruimte erboven en eronder, scherper en helderder dan de vroegere wazige achtergrond.
 - **v56** Op hoge schermen staat een trailer met ondertitels (het 16:9-venster) nu in het midden van het scherm, met de tekst eronder, in plaats van bovenaan met een lege ruimte eronder.
 - **v55** Geluidsknop staat linksboven, naast de filterknop.

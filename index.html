@@ -228,6 +228,13 @@
   .seen-pill.on { background: var(--free); border-color: var(--free); color: #04210e; }
   .match-item .icon-btn.liked { color: var(--accent); }
   #searchInput { margin-bottom: 14px; }
+  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); margin-bottom: 10px; }
+  .seg button { flex: 1; border: none; background: none; color: var(--muted); font: 700 14px var(--font); padding: 9px 0; border-radius: 9px; cursor: pointer; }
+  .seg button.on { background: var(--surface-2, #3a3a3c); color: #fff; }
+  .dir-hit { display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; border: none; background: var(--surface); color: #fff; font: 700 16px var(--font); padding: 14px 16px; border-radius: 14px; margin-bottom: 8px; cursor: pointer; }
+  .dir-hit small { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .dir-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .dir-chips .gchip { font-weight: 700; }
   .match-item .seen-pill { margin-top: 2px; }
   .chip.free { background: rgba(48, 209, 88, 0.28); color: #8cf0a8; }
   .chip.has { background: var(--accent); color: #fff; }
@@ -627,6 +634,10 @@
     <!-- ===== Tab: Zoeken ===== -->
     <section class="view scroll-view" id="viewSearch">
       <h1 class="view-title">Zoeken</h1>
+      <div class="seg" id="searchMode" role="tablist" aria-label="Zoeken op">
+        <button type="button" class="on" data-mode="title" role="tab">Titel</button>
+        <button type="button" data-mode="dir" role="tab">Regisseur</button>
+      </div>
       <input class="field" id="searchInput" type="search" placeholder="Zoek een film of serie" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Zoek een film of serie">
       <div id="searchList"></div>
     </section>
@@ -808,7 +819,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "57 (2026-12-07)";
+  const APP_VERSION = "58 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -1008,6 +1019,7 @@
   let allFilms = [];     // every title we loaded (films and series)
   let providerInfo = {}; // service name -> { logo, free }
   let searchPool = null, searchState = "idle", lastHits = []; // full search list (see "Search" below)
+  let searchMode = "title", searchDirector = null, dirIndex = null; // search by title or by director
   const searchProviders = {};
   let listInfo = null;   // generated/expires dates of films.json
   let films = [];        // the deck: titles matching the current tab, mood and filters
@@ -1304,6 +1316,7 @@
     providerInfo = catalogue;
     listInfo = info;
     searchPool = null; searchState = "idle"; // the full search list belongs to the country
+    dirIndex = null; searchDirector = null;
     if (state.subs === null) {
       state.subs = Object.entries(providerInfo).filter(([n, p]) => p.free && (TOP_SERVICES[REGION] || []).includes(n) && !FRENCH_SERVICES.includes(n)).map(([n]) => n);
       saveState();
@@ -2270,13 +2283,18 @@
       .sort((a, b) => (b.p.some(t => t.startsWith(q)) - a.p.some(t => t.startsWith(q))) || (b.pop - a.pop))
       .slice(0, 30).map(x => x.f);
   }
-  function renderSearch() {
-    const q = plain($("searchInput").value).trim();
-    if (searchState === "loading" || !searchPool) { $("searchList").innerHTML = '<p class="hint">Zoeklijst laden…</p>'; return; }
-    if (q.length < 2) { $("searchList").innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om de dienst te openen.</p>'; return; }
-    lastHits = searchHits(q);
-    if (!lastHits.length) { $("searchList").innerHTML = '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet op een streamingdienst in ' + esc(COUNTRIES[REGION].name) + ', of je schreef hem anders.</div>'; return; }
-    $("searchList").innerHTML = lastHits.map(f => `
+  // Search has two modes: by title (the full list) or by director / creator (from the swipe list, which carries them).
+  const dirMap = () => {
+    if (!dirIndex) { dirIndex = new Map(); allFilms.forEach(f => (f.dir || []).forEach(n => { if (!dirIndex.has(n)) dirIndex.set(n, []); dirIndex.get(n).push(f); })); }
+    return dirIndex;
+  };
+  function dirMatches(q, max = 8) {
+    const words = q.split(/\s+/).filter(Boolean);
+    return [...dirMap()].map(([name, list]) => ({ name, list, p: plain(name) })).filter(x => words.every(w => x.p.includes(w)))
+      .sort((a, b) => (b.p.startsWith(q) - a.p.startsWith(q)) || b.list.length - a.list.length).slice(0, max);
+  }
+  function searchRow(f) {
+    return `
       <div class="match-item${isWatched(f) ? " watched" : ""}" data-key="${esc(filmKey(f))}">
         <img src="${esc(f.poster)}" alt="" loading="lazy">
         <div class="body">
@@ -2287,10 +2305,46 @@
         </div>
         ${f.trailerKeys.length ? `<button class="icon-btn go" data-act="play" aria-label="Trailer">${ICON.play}</button>` : ""}
         <button class="icon-btn${state.matches.some(m => filmKey(m) === filmKey(f)) ? " liked" : ""}" data-act="like" aria-label="Bewaar bij matches">${ICON.heart}</button>
-      </div>`).join("");
+      </div>`;
   }
+  function renderSearch() {
+    const input = $("searchInput"), box = $("searchList");
+    $("searchMode").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === searchMode));
+    input.placeholder = searchMode === "dir" ? "Zoek een regisseur (of maker)" : "Zoek een film of serie";
+    input.setAttribute("aria-label", input.placeholder);
+    const q = plain(input.value).trim();
+    lastHits = [];
+    if (searchMode === "dir") {
+      if (searchDirector) { // the titles of one director
+        lastHits = (dirMap().get(searchDirector) || []).slice().sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        box.innerHTML = `<div class="dir-chips"><button type="button" class="gchip on" data-dirclear="1">${esc(searchDirector)} ${ICON.x.replace("<svg", '<svg style="width:12px;height:12px;vertical-align:-1px;margin-left:4px;stroke:currentColor;fill:none;stroke-width:2.4"')}</button></div>` + lastHits.map(searchRow).join("");
+        return;
+      }
+      if (q.length < 2) { box.innerHTML = '<p class="hint">Typ de naam van een regisseur, bijvoorbeeld “Nolan”. Bij series zoek je op de maker.</p>'; return; }
+      const found = dirMatches(q);
+      box.innerHTML = found.length ? found.map(x => `<button type="button" class="dir-hit" data-dir="${esc(x.name)}">${esc(x.name)}<small>${x.list.length} titel${x.list.length === 1 ? "" : "s"}</small></button>`).join("")
+        : '<div class="empty-note"><b>Geen regisseur gevonden</b>Controleer de schrijfwijze. Ik ken enkel de regisseurs van de titels in de swipelijst.</div>';
+      return;
+    }
+    if (searchState === "loading" || !searchPool) { box.innerHTML = '<p class="hint">Zoeklijst laden…</p>'; return; }
+    if (q.length < 2) { box.innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om de dienst te openen. Zoeken op regisseur kan via “Regisseur” hierboven.</p>'; return; }
+    lastHits = searchHits(q);
+    const dirs = dirMatches(q, 2).filter(x => x.p.split(" ").some(w => w.startsWith(q.split(" ")[0])));
+    const chips = dirs.length ? `<div class="dir-chips">${dirs.map(x => `<button type="button" class="gchip" data-dir="${esc(x.name)}">🎬 ${esc(x.name)} · ${x.list.length}</button>`).join("")}</div>` : "";
+    if (!lastHits.length) { box.innerHTML = chips + '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet op een streamingdienst in ' + esc(COUNTRIES[REGION].name) + ', of je schreef hem anders.</div>'; return; }
+    box.innerHTML = chips + lastHits.map(searchRow).join("");
+  }
+  $("searchMode").addEventListener("click", e => {
+    const b = e.target.closest("button[data-mode]");
+    if (!b || b.dataset.mode === searchMode) return;
+    searchMode = b.dataset.mode; searchDirector = null; $("searchInput").value = "";
+    renderSearch(); $("searchInput").focus();
+  });
   $("searchInput").addEventListener("input", renderSearch);
   $("searchList").addEventListener("click", e => {
+    const dir = e.target.closest("button[data-dir]");
+    if (dir) { searchMode = "dir"; searchDirector = dir.dataset.dir; $("searchInput").value = ""; renderSearch(); $("searchList").scrollIntoView({ block: "start" }); return; }
+    if (e.target.closest("button[data-dirclear]")) { searchDirector = null; renderSearch(); return; }
     const btn = e.target.closest("button[data-act]") || e.target.closest(".match-item > img, .match-item h4");
     if (!btn) return;
     const key = btn.closest(".match-item").dataset.key;
