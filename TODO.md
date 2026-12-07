@@ -26,6 +26,26 @@ Link: https://bert69420.github.io/trailers/ · Handleiding en storingen: zie `RE
 - [ ] Eigen TMDB-sleutel in de app weghalen; de lijst is vast ingebouwd of wordt van de site geladen.
 - [ ] Testaccount of uitleg voor de reviewers; schermafbeeldingen voor iPhone en iPad.
 
+## Review 7 dec (getest met een browser, zie ook chat)
+Bugs en zwakke plekken, op volgorde van belang:
+- [ ] **Lijst verloopt op 18 dec.** Zonder GitHub-secret `TMDB_TOKEN` krijgt dan iedereen het scherm "Plak je eigen TMDB-sleutel".
+- [ ] Elke laadfout (offline, lijst kapot, lijst verlopen) toont dat TMDB-sleutelscherm. Vervangen door een gewone melding met knop "Opnieuw proberen"; een verlopen lijst liever tonen met een waarschuwing dan blokkeren.
+- [ ] Land wisselen zonder internet geeft de foutpagina van de browser (de app herlaadt zichzelf).
+- [ ] Opgeslagen gegevens met verkeerde vorm (kapotte `localStorage`) maken de app leeg; ook een `null` in de matches. Gegevens bij het laden controleren.
+- [ ] Telefoon liggend: tekst valt over de bovenbalk. Vergrendelen of een melding "draai je toestel".
+- [ ] Terugknop van de browser of telefoon verlaat de app; trailervenster en filters sluiten er niet mee.
+- [ ] Pijltjestoetsen op desktop doen niets (links = nope, rechts = like, backspace = undo).
+
+Voorstellen voor features (waarde / werk):
+- [ ] Detailvenster per titel: korte plot, cast, duur, waar te kijken (hoog / klein; TMDB heeft dit).
+- [ ] Installeerbaar met offline cache (service worker): sneller starten, werkt zonder internet (hoog / klein).
+- [ ] Samen kiezen met je partner via een link, zonder account: jullie gedeelde matches (hoog / middel; past bij "partner").
+- [ ] Matches delen als link of afbeelding (middel / klein).
+- [ ] Startvraag "kies 5 films die je leuk vindt" zodat de smaak meteen werkt (middel / klein).
+- [ ] Huren of kopen tonen als een titel niet op een abonnement staat (middel / middel).
+- [ ] Melding als een match bij jouw dienst komt (hoog / groot; vraagt server en echte app).
+- [ ] Zoektab: filter op "mijn diensten", en een link naar YouTube als er geen trailer is (klein / klein).
+
 ## Keuzes die nog open staan
 - [ ] Accounts: optioneel of verplicht, en met welke dienst (bijv. Supabase)? Nu is er bewust geen account. Pas nodig als gebruikers hun lijst op meer toestellen willen of meldingen willen.
 - [ ] Eigen TMDB-sleutel in de app laten staan of verwijderen (weinig nut nu de lijst automatisch vernieuwt; bewaart een sleutel onversleuteld in de browser).
