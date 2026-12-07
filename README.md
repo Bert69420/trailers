@@ -2,6 +2,7 @@
 
 Swipe door trailers van films en series die in België te streamen zijn. Eén pagina (`index.html`), geen server, geen account.
 Live: https://bert69420.github.io/trailers/
+Plan naar de App Store: zie `ROADMAP.md`.
 
 Wat er per versie veranderde: zie `CHANGELOG.md`. Bij elke nieuwe versie komt daar een regel bij.
 
