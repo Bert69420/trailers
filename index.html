@@ -324,6 +324,7 @@
   }
   /* Pass and like each sit in the middle of their half; undo is small and tucked in the left corner. */
   .controls #btnUndo { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); }
+  @media (max-width: 359px) { .controls .round:not(.small) { width: 58px; height: 58px; } .controls #btnUndo { left: 6px; width: 40px; height: 40px; } }
   .controls #btnUndo:active { transform: translateY(-50%) scale(0.9); }
   .round {
     width: 66px; height: 66px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.12); color: #fff;
@@ -829,7 +830,7 @@
   // Zoom of the trailer in the 16:9 window, 1 = whole picture, 1.2 = 20% closer. Try ?zoom=1.3
   const PLAYER_ZOOM = Math.min(1.5, Math.max(1, Number(new URLSearchParams(location.search).get("zoom")) || 1.2));
   document.documentElement.style.setProperty("--player-zoom", PLAYER_ZOOM);
-  const APP_VERSION = "59 (2026-12-07)";
+  const APP_VERSION = "60 (2026-12-07)";
   // Anonymous visitor statistics (GoatCounter: no cookies, no personal data). Fill in your account name
   // (https://NAME.goatcounter.com) to switch it on; empty = nothing is sent. Only counts like "like" or
   // "match" are sent, never titles or your taste.
@@ -2338,9 +2339,12 @@
     if (!dirIndex) { dirIndex = new Map(); (searchPool ? searchPool.map(x => x.f) : allFilms).forEach(f => (f.dir || []).forEach(n => { if (!dirIndex.has(n)) dirIndex.set(n, []); dirIndex.get(n).push(f); })); }
     return dirIndex;
   };
-  function dirMatches(q, max = 8) {
+  // prefix = true: every typed word must start a word of the name (used for the chips under a title search, where a loose match is noise).
+  function dirMatches(q, max = 8, prefix = false) {
+    const map = dirMap();
+    if (!map._list) map._list = [...map].map(([name, list]) => ({ name, list, p: plain(name), w: plain(name).split(/\s+/) }));
     const words = q.split(/\s+/).filter(Boolean);
-    return [...dirMap()].map(([name, list]) => ({ name, list, p: plain(name) })).filter(x => words.every(w => x.p.includes(w)))
+    return map._list.filter(x => words.every(w => (prefix ? x.w.some(n => n.startsWith(w)) : x.p.includes(w))))
       .sort((a, b) => (b.p.startsWith(q) - a.p.startsWith(q)) || b.list.length - a.list.length).slice(0, max);
   }
   function searchRow(f) {
@@ -2373,13 +2377,13 @@
       if (q.length < 2) { box.innerHTML = '<p class="hint">Typ de naam van een regisseur, bijvoorbeeld “Nolan”. Bij series zoek je op de maker.</p>'; return; }
       const found = dirMatches(q);
       box.innerHTML = found.length ? found.map(x => `<button type="button" class="dir-hit" data-dir="${esc(x.name)}">${esc(x.name)}<small>${x.list.length} titel${x.list.length === 1 ? "" : "s"}</small></button>`).join("")
-        : '<div class="empty-note"><b>Geen regisseur gevonden</b>Controleer de schrijfwijze. Ik ken enkel de regisseurs van de titels in de swipelijst.</div>';
+        : '<div class="empty-note"><b>Geen regisseur gevonden</b>Controleer de schrijfwijze.</div>';
       return;
     }
     if (searchState === "loading" || !searchPool) { box.innerHTML = '<p class="hint">Zoeklijst laden…</p>'; return; }
-    if (q.length < 2) { box.innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om de dienst te openen. Zoeken op regisseur kan via “Regisseur” hierboven.</p>'; return; }
+    if (q.length < 2) { box.innerHTML = '<p class="hint">Typ de naam van een film of serie. Je ziet meteen waar je ze kan kijken; tik op een logo om te zien welke dienst het is. Zoeken op regisseur kan via “Regisseur” hierboven.</p>'; return; }
     lastHits = searchHits(q);
-    const dirs = dirMatches(q, 2).filter(x => x.p.split(" ").some(w => w.startsWith(q.split(" ")[0])));
+    const dirs = q.length >= 4 ? dirMatches(q, 2, true) : [];
     const chips = dirs.length ? `<div class="dir-chips">${dirs.map(x => `<button type="button" class="gchip" data-dir="${esc(x.name)}">🎬 ${esc(x.name)} · ${x.list.length}</button>`).join("")}</div>` : "";
     if (!lastHits.length) { box.innerHTML = chips + '<div class="empty-note"><b>Niets gevonden</b>Deze titel staat niet op een streamingdienst in ' + esc(COUNTRIES[REGION].name) + ', of je schreef hem anders.</div>'; return; }
     box.innerHTML = chips + lastHits.map(searchRow).join("");
@@ -2728,6 +2732,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target;
     if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { if (e.key === "Escape") t.blur(); return; }
+    if (e.key === "Escape" && $("svcPop")) { e.preventDefault(); closeSvcPop(); return; }
     if (e.key === "Escape") { const fn = layerStack[layerStack.length - 1]; if (fn) { e.preventDefault(); closeLayer(fn); } return; }
     if (layerStack.length || tab !== "discover" || matchOpen()) return;
     if (document.querySelector(".setup.show, .tour.show")) return;
