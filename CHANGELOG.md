@@ -4,6 +4,7 @@ Wat er per versie veranderd is, nieuwste bovenaan. Het versienummer staat ook in
 Bij elke nieuwe versie komt hier een regel bij, in dezelfde commit.
 
 ## 7 december 2026
+- **v63** Privacybeleid (privacy.html, link onderaan Instellingen). Het oude scherm om een eigen TMDB-sleutel in te geven is weg: bij geen verbinding blijft enkel "Opnieuw proberen" over.
 - **v62** Onderaan Instellingen staat nu het officiële TMDB-logo met een duidelijke melding, zoals TMDB vraagt.
 - **v61** Zoeken vindt nu ook titels met leestekens: "fc de kampioenen" vindt F.C. De Kampioenen, "greys anatomy" vindt Grey's Anatomy, "spiderman" vindt Spider-Man. Dat ging bij ± 3200 titels mis.
 - **v60** Fouten eruit: bij titels zoeken verschenen er rare regisseur-knopjes bij korte zoektermen (nu pas vanaf 4 letters en enkel bij een echte naam), regisseurs zoeken is sneller, Escape sluit het dienst-venstertje, en op kleine schermen raakt de terugknop de pass-knop niet meer.

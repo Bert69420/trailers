@@ -54,4 +54,9 @@ jobs:
           git add films-be.json films-nl.json trailer-cache.json search-be.json search-nl.json details directors.json
           git diff --cached --quiet && { echo "Geen wijzigingen"; exit 0; }
           git commit -m "Lijst vernieuwd"
-          git push
+          # Someone may have pushed while the lists were being built: rebase on top of that and try again.
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push && exit 0
+            sleep 5
+          done
+          exit 1
